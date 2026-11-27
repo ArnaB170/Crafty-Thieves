@@ -100,7 +100,7 @@ export default async function PublicProjectsPage({
       <PageHeader
         eyebrow="Public Projects"
         title="Sanctioned Civic Works"
-        description={`${PROJECTS.length} publicly funded works across six sectors, tracking responsible authorities, budgets, and delivery milestones.`}
+        description={`${PROJECTS.length} publicly funded works across ${SECTORS.length} sectors, tracking responsible authorities, budgets, and delivery milestones.`}
         actions={
           <Link
             href="/money-tracker"

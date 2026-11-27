@@ -128,7 +128,7 @@ export default async function MoneyTrackerPage() {
         <Panel glow className="flex flex-col gap-4 p-5 xl:col-span-2">
           <PanelHeader
             title="District Ledger"
-            description="Combined financial position across all ten sanctioned works."
+            description={`Combined financial position across all ${PROJECTS.length} sanctioned works.`}
             icon={<Wallet className="h-4 w-4" />}
           />
 
@@ -272,7 +272,7 @@ export default async function MoneyTrackerPage() {
         <Panel className="p-5">
           <PanelHeader
             title="Delivery Status"
-            description="Current status distribution across all ten projects."
+            description={`Current status distribution across all ${PROJECTS.length} projects.`}
             icon={<ArrowRight className="h-4 w-4" />}
           />
           <div className="mt-4">
@@ -309,7 +309,7 @@ export default async function MoneyTrackerPage() {
         >
           <table className="w-full min-w-[1020px] border-collapse text-left">
             <caption className="sr-only">
-              Financial ledger of all ten sanctioned works comparing allocated, reported, and verified spend
+              {`Financial ledger of all ${PROJECTS.length} sanctioned works comparing allocated, reported, and verified spend`}
             </caption>
             <thead className="sticky top-0 z-10 bg-[#F9FAFB]">
               <tr className="border-b border-black/[0.06] text-[12px] font-medium text-[#6E6E73]">

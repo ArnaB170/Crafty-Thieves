@@ -200,7 +200,7 @@ export default function InvestigationWorkbench({
           <div className="border-b border-black/[0.06] px-4 py-3.5">
             <PanelHeader
               title="Select a Record"
-              description="Ten sanctioned works available for audit."
+              description={`${PROJECTS.length} sanctioned works available for audit.`}
               icon={<FileSearch className="h-4 w-4" />}
             />
           </div>
