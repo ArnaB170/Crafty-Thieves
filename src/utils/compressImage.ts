@@ -85,11 +85,33 @@ function dataUrlBytes(dataUrl: string): number {
   return Math.floor((base64.length * 3) / 4);
 }
 
+export interface CompressOptions {
+  /** Longest side of the first attempt, in px (default 1600). */
+  maxEdge?: number;
+  /** Largest acceptable output, in bytes (default ~1.4 MB). */
+  targetBytes?: number;
+}
+
 /**
  * Turns a picked file into a JPEG data URL ready to send to the API.
  * Throws ImageCompressionError with a user-facing message if it can't.
+ * Documents pass a larger `maxEdge` so small print stays legible.
  */
-export async function compressImageFile(file: File): Promise<string> {
+export async function compressImageFile(
+  file: File,
+  options: CompressOptions = {}
+): Promise<string> {
+  const maxEdgeLimit = options.maxEdge ?? MAX_EDGE;
+  const targetBytes = options.targetBytes ?? TARGET_BYTES;
+  const attempts: ReadonlyArray<readonly [number, number]> =
+    maxEdgeLimit === MAX_EDGE
+      ? ATTEMPTS
+      : [
+          [maxEdgeLimit, 0.88],
+          [maxEdgeLimit, 0.78],
+          [Math.round(maxEdgeLimit * 0.8), 0.75],
+          [MAX_EDGE, 0.7],
+        ];
   if (file.type && !file.type.startsWith("image/")) {
     throw new ImageCompressionError("Choose a photo file.");
   }
@@ -102,9 +124,9 @@ export async function compressImageFile(file: File): Promise<string> {
     if (!source.width || !source.height) {
       throw new ImageCompressionError("This photo appears to be empty. Try another one.");
     }
-    for (const [maxEdge, quality] of ATTEMPTS) {
+    for (const [maxEdge, quality] of attempts) {
       const dataUrl = render(source, maxEdge, quality);
-      if (dataUrlBytes(dataUrl) <= TARGET_BYTES) return dataUrl;
+      if (dataUrlBytes(dataUrl) <= targetBytes) return dataUrl;
     }
     throw new ImageCompressionError("This photo couldn't be made small enough. Try another one.");
   } finally {

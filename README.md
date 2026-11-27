@@ -83,6 +83,10 @@ The AI Investigation page shows, for every report, how it was produced and check
 - **Privacy.** Photos are re-encoded in the browser (GPS and other metadata removed) and stored
   under random file names. Account names, emails and passwords never reach the model: names in
   records are replaced with roles before any prompt (`src/lib/ai-privacy.ts`).
+- **Document Audit.** Gemini only transcribes an uploaded invoice or bill of quantities; every
+  discrepancy (line items vs. total, quantity × rate, budget headroom, dates, project match) is
+  computed by fixed rules in `src/lib/document-audit.ts`. Documents are never stored. Try the
+  fictional sample at `public/samples/citytrace-sample-invoice.pdf` — it works offline too.
 - **Transparency log.** Every AI request is recorded — engine, model, outcome, latency, token
   counts, citation check — and shown in the panel (`GET /api/ai-log`). Questions, answers and
   identities are never logged.
@@ -109,6 +113,8 @@ The AI Investigation page shows, for every report, how it was produced and check
 | `PATCH /api/issues/[id]` | Change status (appends to permanent history) |
 | `POST /api/ask` | Answer a civic question from the dataset |
 | `POST /api/investigate` | Generate an evidence-bound investigation report |
+| `POST /api/ingest-document` | Read an invoice / BOQ / inspection report (PDF or photo) and reconcile it against the project ledger |
+| `GET /api/ai-log` | Public AI transparency log (no questions, answers or identities) |
 
 ---
 

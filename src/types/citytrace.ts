@@ -549,7 +549,7 @@ export interface EvidenceCitation {
 
 /* AI transparency log (see src/lib/ai-audit.ts) */
 
-export type AiRoute = "/api/investigate" | "/api/ask";
+export type AiRoute = "/api/investigate" | "/api/ask" | "/api/ingest-document";
 
 export type AiOutcome =
   /** The model answered and its output was used. */
@@ -559,7 +559,9 @@ export type AiOutcome =
   /** The model was called but its output was unusable; the rules engine answered. */
   | "rules_invalid_output"
   /** The model call failed; the rules engine answered. */
-  | "rules_model_error";
+  | "rules_model_error"
+  /** No model configured: the bundled sample's pre-extracted fields were used (Document Audit only). */
+  | "sample_fixture";
 
 export interface AiTokenUsage {
   input?: number;

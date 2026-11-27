@@ -32,6 +32,13 @@ const OUTCOME_LABELS: Record<AiOutcome, { label: string; tone: Tone }> = {
   rules_no_key: { label: "Rules engine (no model configured)", tone: "neutral" },
   rules_invalid_output: { label: "Rules engine (model output rejected)", tone: "warn" },
   rules_model_error: { label: "Rules engine (model unavailable)", tone: "warn" },
+  sample_fixture: { label: "Pre-extracted sample (no model configured)", tone: "neutral" },
+};
+
+const ROUTE_LABELS: Record<AiCallRecord["route"], string> = {
+  "/api/investigate": "Investigation",
+  "/api/ask": "Ask",
+  "/api/ingest-document": "Document audit",
 };
 
 const SEVERITY_TONES: Record<AnomalyFinding["severity"], Tone> = {
@@ -340,7 +347,7 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
         <div className="border-t border-black/[0.06] px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[12.5px] text-[#6E6E73]">
-              Every AI request on CityTrace — investigations and questions — newest first.
+              Every AI request on CityTrace — investigations, questions and document audits — newest first.
             </p>
             <button
               type="button"
@@ -389,7 +396,7 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
                           {formatTime(entry.at)}
                         </td>
                         <td className="py-2 pr-3 text-[#1D1D1F]">
-                          {entry.route === "/api/investigate" ? "Investigation" : "Ask"}
+                          {ROUTE_LABELS[entry.route] ?? entry.route}
                           {entry.projectId ? (
                             <span className="text-[#86868B]"> · {entry.projectId}</span>
                           ) : null}

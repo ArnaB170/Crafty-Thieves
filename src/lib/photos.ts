@@ -25,7 +25,7 @@ export const MAX_PHOTO_BYTES = 1_800_000;
 /** Base64 length of a MAX_PHOTO_BYTES file plus the data URL header. */
 const MAX_DATA_URL_CHARS = Math.ceil((MAX_PHOTO_BYTES * 4) / 3) + 64;
 
-type PhotoType = "image/jpeg" | "image/png" | "image/webp";
+export type PhotoType = "image/jpeg" | "image/png" | "image/webp";
 
 const EXTENSIONS: Record<PhotoType, string> = {
   "image/jpeg": "jpg",
@@ -41,7 +41,8 @@ interface ParsedPhoto {
   bytes: Buffer;
 }
 
-function detectType(bytes: Buffer): PhotoType | null {
+/** Image type from the file's own signature bytes (never the label it was sent with). */
+export function detectImageType(bytes: Buffer): PhotoType | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
@@ -74,7 +75,7 @@ export function parsePhoto(raw: string): ParsedPhoto {
     throw new PhotoError("The attachment must be a JPEG, PNG or WebP photo.");
   }
   const bytes = Buffer.from(match[1], "base64");
-  const type = detectType(bytes);
+  const type = detectImageType(bytes);
   if (!type) {
     throw new PhotoError("The attachment must be a JPEG, PNG or WebP photo.");
   }

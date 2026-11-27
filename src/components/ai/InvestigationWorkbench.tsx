@@ -26,6 +26,7 @@ import { PROJECT_STATUS_LABELS } from "@/types/citytrace";
 import type { InvestigationReport } from "@/types/citytrace";
 import type { AnomalyFinding } from "@/lib/anomalies";
 import ResponsibleAIPanel from "@/components/ai/ResponsibleAIPanel";
+import DocumentAudit from "@/components/ai/DocumentAudit";
 import { getBudgetFor, getProjectOverdueDays } from "@/lib/stats";
 import { recordHref } from "@/lib/links";
 import {
@@ -666,6 +667,8 @@ export default function InvestigationWorkbench({
               />
             </Panel>
           )}
+
+          <DocumentAudit defaultProjectId={selected.id} />
         </div>
       </div>
     </div>
