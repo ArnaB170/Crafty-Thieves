@@ -564,6 +564,14 @@ export interface InvestigationReport {
   recommendedVerifySteps: string[];
   /** Information that is absent and would change the conclusion. */
   missingInformation?: string[];
+  /** How confidenceScore was computed — always by the rules engine, never the model. */
+  confidenceBasis?: { label: string; points: number }[];
+  /** Result of checking the model's cited record ids against the record it was shown. */
+  citationCheck?: {
+    refsCited: number;
+    refsRemoved: number;
+    citationsRemoved: number;
+  };
 }
 
 /* ------------------------------------------------------------------ */

@@ -149,16 +149,81 @@ function computeRiskScore(ctx: ProjectAnalysisContext): number {
   return score;
 }
 
-function computeConfidence(ctx: ProjectAnalysisContext): number {
-  const verifiedEvidence = ctx.evidence.filter((item) => item.verified).length;
-  let confidence = 70 + Math.min(12, verifiedEvidence * 3);
-  if (ctx.project.verifiedExpenditureBdt !== undefined) confidence += 4;
-  if (ctx.hasRecurrence) confidence += 3;
-  if (ctx.project.verifiedExpenditureBdt === undefined) confidence -= 6;
-  return Math.round(Math.min(96, Math.max(50, confidence)));
+export interface ConfidenceFactor {
+  /** What was measured, in plain words. */
+  label: string;
+  /** Points this factor added (positive) or removed (negative). */
+  points: number;
 }
 
-/** Builds a complete, evidence-bound report from the stored record alone. */
+const CONFIDENCE_BASE = 55;
+const CONFIDENCE_MIN = 50;
+const CONFIDENCE_MAX = 96;
+
+/**
+ * How strongly the stored record supports this report's findings, as the
+ * factors that make up the score. Deterministic: every point traces to a
+ * field in the record, and the model never sets it.
+ *
+ *  - Evidence base: verified items count double (4 points), unverified 2.
+ *  - Corroboration: independent evidence sources, citizen reports at the
+ *    site, and an independent expenditure audit.
+ *  - Anomaly clarity: several risk rules firing together is a clearer signal
+ *    than one borderline rule.
+ *  - Gaps: missing verified spend and unexplained missed milestones.
+ */
+export function confidenceBreakdown(ctx: ProjectAnalysisContext): ConfidenceFactor[] {
+  const verified = ctx.evidence.filter((item) => item.verified).length;
+  const unverified = ctx.evidence.length - verified;
+  const sources = new Set(ctx.evidence.map((item) => item.source.trim().toLowerCase())).size;
+  const citizenReports = ctx.issuesAtLocation.reduce((sum, issue) => sum + issue.reportCount, 0);
+  const hasAudit = ctx.project.verifiedExpenditureBdt !== undefined;
+  const unexplainedMissed = ctx.project.milestones.filter(
+    (milestone) => milestone.status === "missed" && !milestone.note
+  ).length;
+
+  const evidencePoints = Math.min(20, verified * 4 + unverified * 2);
+  const corroborationPoints = Math.min(
+    15,
+    sources * 3 + Math.min(6, citizenReports) + (hasAudit ? 4 : 0)
+  );
+  const anomalyPoints = Math.min(8, computeRiskScore(ctx));
+
+  const factors: ConfidenceFactor[] = [
+    {
+      label: `Evidence base: ${verified} verified, ${unverified} unverified item${unverified === 1 ? "" : "s"}`,
+      points: evidencePoints,
+    },
+    {
+      label: `Corroboration: ${sources} independent source${sources === 1 ? "" : "s"}, ${citizenReports} citizen report${citizenReports === 1 ? "" : "s"} at the site${hasAudit ? ", independent spend audit" : ""}`,
+      points: corroborationPoints,
+    },
+    {
+      label: `Anomaly clarity: ${computeRiskScore(ctx)} risk-rule point${computeRiskScore(ctx) === 1 ? "" : "s"} triggered`,
+      points: anomalyPoints,
+    },
+  ];
+  if (!hasAudit) {
+    factors.push({ label: "Gap: no independently verified expenditure", points: -8 });
+  }
+  if (unexplainedMissed > 0) {
+    factors.push({
+      label: `Gap: ${unexplainedMissed} missed milestone${unexplainedMissed === 1 ? "" : "s"} with no stated reason`,
+      points: -Math.min(6, unexplainedMissed * 2),
+    });
+  }
+  return factors;
+}
+
+/** Confidence score (50–96) from confidenceBreakdown(). */
+export function computeConfidence(ctx: ProjectAnalysisContext): number {
+  const total = confidenceBreakdown(ctx).reduce(
+    (sum, factor) => sum + factor.points,
+    CONFIDENCE_BASE
+  );
+  return Math.round(Math.min(CONFIDENCE_MAX, Math.max(CONFIDENCE_MIN, total)));
+}
+
 export function analyzeProject(
   projectId: string,
   issues: Issue[] = ISSUES,
@@ -396,6 +461,7 @@ export function analyzeProject(
     headline,
     riskLevel,
     confidenceScore: computeConfidence(ctx),
+    confidenceBasis: confidenceBreakdown(ctx),
     executiveSummary,
     repairHistoryAnalysis: recurrenceAnalysis,
     delayAnalysis,
@@ -405,6 +471,21 @@ export function analyzeProject(
     recommendedVerifySteps,
     missingInformation,
   };
+}
+
+/**
+ * Every record id present in a prompt context — the only ids the model may
+ * cite. An id that exists elsewhere in the system but was not shown to the
+ * model is still a hallucination from its point of view.
+ */
+export function promptRecordIds(context: NonNullable<ReturnType<typeof buildPromptContext>>): Set<string> {
+  return new Set<string>([
+    context.sector.id,
+    context.project.id,
+    ...context.project.milestones.map((milestone) => milestone.id),
+    ...context.issuesAtLocation.map((issue) => issue.id),
+    ...context.evidence.map((item) => item.id),
+  ]);
 }
 
 /** Compact prompt context for Gemini — only fields the analyst may cite. */
@@ -455,4 +536,70 @@ export function buildPromptContext(
       description: item.description,
     })),
   };
+}
+
+export interface CitationCheckResult {
+  citations: InvestigationReport["evidenceCitations"];
+  refsCited: number;
+  refsRemoved: number;
+  citationsRemoved: number;
+  removedIds: string[];
+}
+
+/**
+ * Strips record ids the model cited that were not in the record it was shown.
+ *
+ * A citation that cited ids and lost all of them is removed entirely: its fact
+ * rests only on records that do not exist. A citation that never cited an id
+ * is kept (recordRefs is optional) — its text still has to come from the record.
+ */
+export function checkCitations(
+  raw: unknown,
+  validIds: Set<string>
+): CitationCheckResult {
+  const result: CitationCheckResult = {
+    citations: [],
+    refsCited: 0,
+    refsRemoved: 0,
+    citationsRemoved: 0,
+    removedIds: [],
+  };
+  if (!Array.isArray(raw)) return result;
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") {
+      result.citationsRemoved += 1;
+      continue;
+    }
+    const citation = entry as Record<string, unknown>;
+    if (
+      typeof citation.label !== "string" ||
+      typeof citation.fact !== "string" ||
+      typeof citation.significance !== "string"
+    ) {
+      result.citationsRemoved += 1;
+      continue;
+    }
+
+    const cited = Array.isArray(citation.recordRefs)
+      ? citation.recordRefs.filter((ref): ref is string => typeof ref === "string")
+      : [];
+    const kept = [...new Set(cited.filter((ref) => validIds.has(ref)))];
+    const removed = cited.filter((ref) => !validIds.has(ref));
+    result.refsCited += cited.length;
+    result.refsRemoved += removed.length;
+    result.removedIds.push(...removed);
+
+    if (cited.length > 0 && kept.length === 0) {
+      result.citationsRemoved += 1;
+      continue;
+    }
+    result.citations.push({
+      label: citation.label,
+      fact: citation.fact,
+      significance: citation.significance,
+      ...(kept.length > 0 ? { recordRefs: kept } : {}),
+    });
+  }
+  return result;
 }
