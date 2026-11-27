@@ -6,7 +6,7 @@
  *
  * Always clears the local temp-file stores (used when Supabase is not
  * configured). If Supabase credentials are available, also resets the
- * `issues` and `governance` rows of `app_state` and empties the
+ * `issues`, `governance` and `ai_audit` rows of `app_state` and empties the
  * `issue-photos` Storage bucket.
  *
  * Usage:
@@ -95,8 +95,9 @@ console.log(`Resetting Supabase project ${host} …`);
 // Reset each store row. The version is bumped (only if unchanged since we read
 // it) so a request that was mid-save against the old data retries on the empty
 // store instead of writing the old data back.
-for (const key of ["issues", "governance"]) {
+for (const key of ["issues", "governance", "ai_audit"]) {
   let done = false;
+  let cleared = false;
   for (let attempt = 0; attempt < 5 && !done; attempt += 1) {
     const { data: row, error: readError } = await supabase
       .from("app_state")
@@ -105,8 +106,10 @@ for (const key of ["issues", "governance"]) {
       .maybeSingle();
     if (readError) throw readError;
     if (!row) {
-      console.error(`  Missing app_state row "${key}" — run supabase/setup.sql first.`);
-      process.exit(1);
+      // Rows are created on first use; nothing to clear yet.
+      console.log(`  app_state "${key}" not created yet — nothing to clear`);
+      done = true;
+      break;
     }
     const { data: saved, error } = await supabase
       .from("app_state")
@@ -115,10 +118,10 @@ for (const key of ["issues", "governance"]) {
       .eq("version", row.version)
       .select("key");
     if (error) throw error;
-    done = Boolean(saved && saved.length > 0);
+    done = cleared = Boolean(saved && saved.length > 0);
   }
   if (!done) throw new Error(`Could not reset "${key}" — it kept changing. Stop the app and retry.`);
-  console.log(`  Cleared app_state "${key}"`);
+  if (cleared) console.log(`  Cleared app_state "${key}"`);
 }
 
 // Empty the photo bucket (files are stored flat, so one level is enough).

@@ -24,6 +24,8 @@ import { PrintDossierButton } from "@/components/ui/ExportActions";
 import { PROJECTS, getSector } from "@/data";
 import { PROJECT_STATUS_LABELS } from "@/types/citytrace";
 import type { InvestigationReport } from "@/types/citytrace";
+import type { AnomalyFinding } from "@/lib/anomalies";
+import ResponsibleAIPanel from "@/components/ai/ResponsibleAIPanel";
 import { getBudgetFor, getProjectOverdueDays } from "@/lib/stats";
 import { recordHref } from "@/lib/links";
 import {
@@ -71,9 +73,12 @@ const FEATURED_EXAMPLES: {
 export default function InvestigationWorkbench({
   initialProjectId = null,
   initialReport = null,
+  findings = [],
 }: {
   initialProjectId?: string | null;
   initialReport?: InvestigationReport | null;
+  /** All anomaly findings; the Responsible AI panel shows the selected project's. */
+  findings?: AnomalyFinding[];
 }) {
   const [selectedId, setSelectedId] = useState<string>(
     initialProjectId ?? PROJECTS[0].id
@@ -90,6 +95,15 @@ export default function InvestigationWorkbench({
     [selectedId]
   );
   const report = reports[selected.id] ?? null;
+  const projectFindings = useMemo(
+    () =>
+      findings.filter(
+        (finding) =>
+          finding.projectId === selected.id ||
+          finding.issueIds.some((id) => selected.issueIds.includes(id))
+      ),
+    [findings, selected]
+  );
   const isLoading = loadingId === selected.id;
   const error = errors[selected.id] ?? null;
 
@@ -618,6 +632,10 @@ export default function InvestigationWorkbench({
                 </Link>
               </div>
             </Panel>
+          ) : null}
+
+          {report && !isLoading ? (
+            <ResponsibleAIPanel report={report} findings={projectFindings} />
           ) : null}
 
           {report || isLoading ? null : (

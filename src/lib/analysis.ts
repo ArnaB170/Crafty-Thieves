@@ -12,6 +12,7 @@ import {
   getProjectOverdueDays,
 } from "./stats";
 import { formatBdt, formatDate, formatPercent } from "@/utils/formatters";
+import { createPeopleRedactor } from "./ai-privacy";
 
 /**
  * CITYTRACE rules engine.
@@ -121,32 +122,63 @@ function riskFromScore(score: number): InvestigationReport["riskLevel"] {
   return "LOW";
 }
 
-function computeRiskScore(ctx: ProjectAnalysisContext): number {
-  let score = 0;
+export interface RiskFactor {
+  /** Rule that fired, in plain words, with the figure that triggered it. */
+  label: string;
+  /** Points it added to the risk score (HIGH ≥ 8, MEDIUM ≥ 4). */
+  points: number;
+}
 
-  if (ctx.overdueDays > 90) score += 3;
-  else if (ctx.overdueDays > 0) score += 2;
+/**
+ * Every risk rule that fired for this record, with its points. The risk level
+ * is the sum of these — nothing else — so the explanation shown to users is
+ * exactly what produced the badge.
+ */
+export function riskBreakdown(ctx: ProjectAnalysisContext): RiskFactor[] {
+  const factors: RiskFactor[] = [];
+  const pct = (value: number) => `${Math.round(value)}%`;
 
-  if (ctx.financialGap > 40) score += 3;
-  else if (ctx.financialGap > 20) score += 2;
-  else if (ctx.financialGap > 10) score += 1;
-
-  if (ctx.hasRecurrence) score += 2;
-
-  if (ctx.unverifiedPercent > 20) score += 3;
-  else if (ctx.unverifiedPercent > 10) score += 2;
-  else if (ctx.unverifiedPercent > 0) score += 1;
-
-  if (ctx.milestones.missed >= 2) score += 1;
-
-  if (
-    ctx.project.verifiedProgressPercent < 50 &&
-    ctx.reportedPercent > 80
-  ) {
-    score += 2;
+  if (ctx.overdueDays > 90) {
+    factors.push({ label: `Overdue by ${ctx.overdueDays} days (more than 90)`, points: 3 });
+  } else if (ctx.overdueDays > 0) {
+    factors.push({ label: `Overdue by ${ctx.overdueDays} days`, points: 2 });
   }
 
-  return score;
+  const gap = ctx.financialGap;
+  const gapLabel = `Reported spend ${pct(ctx.reportedPercent)} vs. verified progress ${ctx.project.verifiedProgressPercent}% (gap ${Math.round(gap)} pts)`;
+  if (gap > 40) factors.push({ label: `${gapLabel}, over 40`, points: 3 });
+  else if (gap > 20) factors.push({ label: `${gapLabel}, over 20`, points: 2 });
+  else if (gap > 10) factors.push({ label: `${gapLabel}, over 10`, points: 1 });
+
+  if (ctx.hasRecurrence) {
+    factors.push({
+      label: `Recurring failure: ${ctx.issuesAtLocation.length} issues at the same site, not all resolved`,
+      points: 2,
+    });
+  }
+
+  const unverified = ctx.unverifiedPercent;
+  const unverifiedLabel = `${pct(unverified)} of the budget reported spent without independent verification`;
+  if (unverified > 20) factors.push({ label: `${unverifiedLabel} (over 20%)`, points: 3 });
+  else if (unverified > 10) factors.push({ label: `${unverifiedLabel} (over 10%)`, points: 2 });
+  else if (unverified > 0) factors.push({ label: unverifiedLabel, points: 1 });
+
+  if (ctx.milestones.missed >= 2) {
+    factors.push({ label: `${ctx.milestones.missed} delivery milestones missed`, points: 1 });
+  }
+
+  if (ctx.project.verifiedProgressPercent < 50 && ctx.reportedPercent > 80) {
+    factors.push({
+      label: `Over 80% of budget reported spent while under 50% of the work is verified`,
+      points: 2,
+    });
+  }
+
+  return factors;
+}
+
+function computeRiskScore(ctx: ProjectAnalysisContext): number {
+  return riskBreakdown(ctx).reduce((sum, factor) => sum + factor.points, 0);
 }
 
 export interface ConfidenceFactor {
@@ -462,6 +494,7 @@ export function analyzeProject(
     riskLevel,
     confidenceScore: computeConfidence(ctx),
     confidenceBasis: confidenceBreakdown(ctx),
+    riskBasis: riskBreakdown(ctx),
     executiveSummary,
     repairHistoryAnalysis: recurrenceAnalysis,
     delayAnalysis,
@@ -496,6 +529,8 @@ export function buildPromptContext(
 ) {
   const ctx = buildContext(projectId, issues, evidenceItems);
   if (!ctx) return null;
+  // Account holders' names never reach the model: replaced with their role.
+  const redact = createPeopleRedactor(ctx.issuesAtLocation, ctx.evidence);
 
   return {
     snapshotDate: DEMO_NOW,
@@ -515,12 +550,15 @@ export function buildPromptContext(
       verifiedExpenditureBdt: ctx.project.verifiedExpenditureBdt ?? null,
       verifiedProgressPercent: ctx.project.verifiedProgressPercent,
       overdueDays: ctx.overdueDays,
-      milestones: ctx.project.milestones,
+      milestones: ctx.project.milestones.map((milestone) => ({
+        ...milestone,
+        note: redact.text(milestone.note),
+      })),
     },
     issuesAtLocation: ctx.issuesAtLocation.map((issue) => ({
       id: issue.id,
       code: issue.code,
-      title: issue.title,
+      title: redact.text(issue.title),
       status: issue.status,
       reportedAt: issue.reportedAt,
       reportCount: issue.reportCount,
@@ -529,11 +567,11 @@ export function buildPromptContext(
     evidence: ctx.evidence.map((item) => ({
       id: item.id,
       kind: item.kind,
-      title: item.title,
+      title: redact.text(item.title),
       capturedAt: item.capturedAt,
-      source: item.source,
+      source: redact.source(item),
       verified: item.verified,
-      description: item.description,
+      description: redact.text(item.description),
     })),
   };
 }

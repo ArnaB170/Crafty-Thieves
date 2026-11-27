@@ -41,7 +41,7 @@ interface Loaded<T> {
   version: number;
 }
 
-async function load<T>(key: string, empty: T): Promise<Loaded<T>> {
+async function load<T>(key: string, empty: T, afterCreate = false): Promise<Loaded<T>> {
   if (!supabase) {
     try {
       const raw = fs.readFileSync(localFile(key), "utf8");
@@ -57,10 +57,20 @@ async function load<T>(key: string, empty: T): Promise<Loaded<T>> {
     .eq("key", key)
     .maybeSingle();
   if (error) throw error;
+  if (!data && afterCreate) {
+    throw new Error(`app_state row "${key}" could not be read after creating it.`);
+  }
   if (!data) {
-    throw new Error(
-      `Missing app_state row "${key}" — run the setup SQL in Supabase first.`
-    );
+    // First use of this store: create its row (a no-op if another request just did).
+    const { error: insertError } = await supabase
+      .from("app_state")
+      .upsert({ key, data: {}, version: 0 }, { onConflict: "key", ignoreDuplicates: true });
+    if (insertError) {
+      throw new Error(
+        `Missing app_state row "${key}" and could not create it (${insertError.message}). Run supabase/setup.sql.`
+      );
+    }
+    return load(key, empty, true);
   }
 
   const value = data.data as T | null;

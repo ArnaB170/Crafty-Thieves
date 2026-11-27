@@ -96,6 +96,7 @@ export default async function AiInvestigationPage({
       <InvestigationWorkbench
         initialProjectId={initialProjectId}
         initialReport={initialReport}
+        findings={findings}
       />
 
       <ProjectComparison issues={issues} />

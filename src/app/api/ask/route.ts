@@ -1,7 +1,15 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { GoogleGenAI } from "@google/genai";
-import { answerQuestion, buildAskDigest, citationsForRefs, type AskAnswer } from "@/lib/ask";
+import {
+  answerQuestion,
+  auditRefs,
+  buildAskDigest,
+  citationsForRefs,
+  type AskAnswer,
+} from "@/lib/ask";
 import { listAllEvidence, listIssues } from "@/lib/issue-store";
+import { createAiCallRecord, readTokenUsage, recordAiCall } from "@/lib/ai-audit";
+import type { AiCallRecord } from "@/types/citytrace";
 
 /**
  * Civic Q&A endpoint.
@@ -10,7 +18,14 @@ import { listAllEvidence, listIssues } from "@/lib/issue-store";
  * when configured, is asked to phrase the answer more naturally within the same
  * constraints — and anything it returns is mapped back to real record ids, so
  * it cannot invent citation links.
+ *
+ * Every request is recorded in the public AI transparency log (engine, model,
+ * outcome, latency, token counts) after the response is sent. The question
+ * itself is never logged.
  */
+
+const GEMINI_MODEL = "gemini-4-hydrogen";
+const RULES_MODEL = "CITYTRACE Rules Engine v1";
 
 const ASK_SCHEMA = {
   type: "object",
@@ -49,21 +64,40 @@ export async function POST(request: Request) {
     );
   }
 
+  const startedAt = Date.now();
   const issues = await listIssues();
   const allEvidence = await listAllEvidence();
   const baseline = answerQuestion(question, issues, allEvidence);
 
+  /** Sends the answer and saves its transparency-log entry after the response. */
+  const respond = (
+    answer: AskAnswer,
+    fields: Pick<AiCallRecord, "outcome"> & Partial<Pick<AiCallRecord, "tokens" | "citations">>
+  ) => {
+    const record = createAiCallRecord(
+      {
+        route: "/api/ask",
+        engine: answer.source === "gemini" ? "gemini" : "rules-engine",
+        model: answer.source === "gemini" ? GEMINI_MODEL : RULES_MODEL,
+        ...fields,
+      },
+      startedAt
+    );
+    after(() => recordAiCall(record));
+    return NextResponse.json(answer);
+  };
+
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
-    return NextResponse.json(baseline);
+    return respond(baseline, { outcome: "rules_no_key" });
   }
 
+  let interaction: Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
   try {
     const ai = new GoogleGenAI({ apiKey });
     const digest = buildAskDigest(issues, allEvidence);
-
-    const interaction = await ai.interactions.create({
-      model: "gemini-4-hydrogen",
+    interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
       system_instruction: SYSTEM_INSTRUCTION,
       input: `Question: ${question}\n\nDataset:\n${JSON.stringify(digest)}`,
       store: false,
@@ -73,27 +107,38 @@ export async function POST(request: Request) {
         schema: ASK_SCHEMA,
       },
     });
-
-    const raw = interaction.output_text;
-    if (!raw) return NextResponse.json(baseline);
-
-    const parsed = JSON.parse(raw) as { answer?: string; recordRefs?: unknown };
-    if (!parsed.answer || parsed.answer.trim().length === 0) {
-      return NextResponse.json(baseline);
-    }
-
-    const citations = citationsForRefs(parsed.recordRefs, issues, allEvidence);
-    const answer: AskAnswer = {
-      question,
-      answer: parsed.answer.trim(),
-      citations: citations.length > 0 ? citations : baseline.citations,
-      intent: "gemini",
-      source: "gemini",
-    };
-
-    return NextResponse.json(answer);
   } catch (error) {
     console.warn("Gemini Q&A unavailable, serving rules-engine answer:", error);
-    return NextResponse.json(baseline);
+    return respond(baseline, { outcome: "rules_model_error" });
   }
+
+  const tokens = readTokenUsage(interaction);
+
+  let parsed: { answer?: string; recordRefs?: unknown } | null = null;
+  try {
+    parsed = interaction.output_text
+      ? (JSON.parse(interaction.output_text) as { answer?: string; recordRefs?: unknown })
+      : null;
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || typeof parsed.answer !== "string" || parsed.answer.trim().length === 0) {
+    return respond(baseline, { outcome: "rules_invalid_output", tokens });
+  }
+
+  const citationAudit = auditRefs(parsed.recordRefs, issues, allEvidence);
+  const citations = citationsForRefs(parsed.recordRefs, issues, allEvidence);
+  const answer: AskAnswer = {
+    question,
+    answer: parsed.answer.trim(),
+    citations: citations.length > 0 ? citations : baseline.citations,
+    intent: "gemini",
+    source: "gemini",
+  };
+
+  return respond(answer, {
+    outcome: "model",
+    tokens,
+    citations: citationAudit,
+  });
 }

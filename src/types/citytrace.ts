@@ -547,6 +547,43 @@ export interface EvidenceCitation {
   recordRefs?: string[];
 }
 
+/* AI transparency log (see src/lib/ai-audit.ts) */
+
+export type AiRoute = "/api/investigate" | "/api/ask";
+
+export type AiOutcome =
+  /** The model answered and its output was used. */
+  | "model"
+  /** No API key configured: the rules engine answered, no model was called. */
+  | "rules_no_key"
+  /** The model was called but its output was unusable; the rules engine answered. */
+  | "rules_invalid_output"
+  /** The model call failed; the rules engine answered. */
+  | "rules_model_error";
+
+export interface AiTokenUsage {
+  input?: number;
+  output?: number;
+  thinking?: number;
+  total?: number;
+}
+
+export interface AiCallRecord {
+  id: string;
+  /** ISO timestamp. */
+  at: string;
+  route: AiRoute;
+  engine: "gemini" | "rules-engine";
+  /** Model that answered: the Gemini model id, or the rules-engine version. */
+  model: string;
+  outcome: AiOutcome;
+  latencyMs: number;
+  tokens?: AiTokenUsage;
+  /** Investigations only: the project analysed (a public record id). */
+  projectId?: string;
+  citations?: { refsCited: number; refsRemoved: number };
+}
+
 export interface InvestigationReport {
   caseId: string;
   source: "gemini" | "demo-fallback";
@@ -564,8 +601,12 @@ export interface InvestigationReport {
   recommendedVerifySteps: string[];
   /** Information that is absent and would change the conclusion. */
   missingInformation?: string[];
+  /** Risk rules that fired and their points; riskLevel is their sum (HIGH ≥ 8, MEDIUM ≥ 4). */
+  riskBasis?: { label: string; points: number }[];
   /** How confidenceScore was computed — always by the rules engine, never the model. */
   confidenceBasis?: { label: string; points: number }[];
+  /** This request's entry in the public AI transparency log. */
+  aiCall?: AiCallRecord;
   /** Result of checking the model's cited record ids against the record it was shown. */
   citationCheck?: {
     refsCited: number;

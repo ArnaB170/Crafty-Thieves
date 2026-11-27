@@ -12,6 +12,7 @@ import {
   getSectorStats,
 } from "./stats";
 import { formatBdtCompact, formatDate, formatPercent } from "@/utils/formatters";
+import { createPeopleRedactor } from "./ai-privacy";
 
 /**
  * Civic question answering.
@@ -35,13 +36,7 @@ export interface AskAnswer {
   source: "rules" | "gemini";
 }
 
-export const SUGGESTED_QUESTIONS: string[] = [
-  "Why has the link road been repaired three times?",
-  "Which projects are delayed in Canal West?",
-  "How much money was allocated to drainage projects?",
-  "Which sector has the most unresolved issues?",
-  "Which projects are missing verified spending?",
-];
+export { SUGGESTED_QUESTIONS } from "./ask-suggestions";
 
 /* ------------------------------------------------------------------ */
 /* Citations                                                           */
@@ -82,6 +77,26 @@ export function evidenceCitation(
     return { label: `Evidence · ${item.title}`, href: `/public-projects/${project.id}` };
   }
   return null;
+}
+
+/**
+ * Counts the distinct ids the model cited and how many of them match no record
+ * (the hallucination count for the transparency log).
+ */
+export function auditRefs(
+  refs: unknown,
+  issues: Issue[] = ISSUES,
+  evidence: Evidence[] = SEED_EVIDENCE
+): { refsCited: number; refsRemoved: number } {
+  if (!Array.isArray(refs)) return { refsCited: 0, refsRemoved: 0 };
+  const unique = [...new Set(refs.filter((ref): ref is string => typeof ref === "string"))];
+  const removed = unique.filter((ref) => {
+    if (PROJECTS.some((item) => item.id === ref)) return false;
+    if (issues.some((item) => item.id === ref)) return false;
+    const item = evidence.find((entry) => entry.id === ref);
+    return !(item && evidenceCitation(item, issues));
+  });
+  return { refsCited: unique.length, refsRemoved: removed.length };
 }
 
 /** Resolves AI-supplied record ids into real links, dropping anything unknown or duplicated. */
@@ -443,11 +458,12 @@ const MAX_HISTORY_PER_ISSUE = 8;
 /**
  * The dataset Gemini answers from: every project (with milestones), issue
  * (with description and status history) and evidence record (metadata only —
- * never the photo itself). Free text is clipped, and optional fields are left
- * out when empty to keep the payload compact.
+ * never the photo itself). Free text is clipped, optional fields are left out
+ * when empty, and account holders' names are replaced with their role.
  */
 export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = SEED_EVIDENCE) {
   const totals = getBudgetTotals();
+  const redact = createPeopleRedactor(issues, evidence);
   return {
     snapshotDate: "2025-07-22",
     budget: {
@@ -467,7 +483,7 @@ export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = 
       id: project.id,
       code: project.code,
       name: project.name,
-      description: clip(project.description, 400),
+      description: redact.text(clip(project.description, 400)),
       sectorId: project.sectorId,
       location: project.location,
       category: project.category,
@@ -481,13 +497,13 @@ export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = 
       plannedCompletionDate: project.plannedCompletionDate,
       actualCompletionDate: project.actualCompletionDate,
       overdueDays: getProjectOverdueDays(project),
-      workNote: clip(project.workNote, 300),
+      workNote: redact.text(clip(project.workNote, 300)),
       milestones: project.milestones.map((milestone) => ({
         title: milestone.title,
         plannedDate: milestone.plannedDate,
         actualDate: milestone.actualDate,
         status: milestone.status,
-        note: clip(milestone.note, 200),
+        note: redact.text(clip(milestone.note, 200)),
       })),
       evidenceIds: project.evidenceIds,
       issueIds: project.issueIds,
@@ -495,8 +511,8 @@ export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = 
     issues: issues.map((issue) => ({
       id: issue.id,
       code: issue.code,
-      title: issue.title,
-      description: clip(issue.description, 400),
+      title: redact.text(issue.title),
+      description: redact.text(clip(issue.description, 400)),
       category: issue.category,
       sectorId: issue.sectorId,
       location: issue.location,
@@ -513,17 +529,17 @@ export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = 
         at: event.at,
         status: event.status,
         actor: event.actor,
-        note: clip(event.note, 200),
+        note: redact.text(clip(event.note, 200)),
       })),
     })),
     evidence: evidence.map((item) => ({
       id: item.id,
       kind: item.kind,
       category: item.category,
-      title: item.title,
-      description: clip(item.description, 300),
+      title: redact.text(item.title),
+      description: redact.text(clip(item.description, 300)),
       capturedAt: item.capturedAt,
-      source: item.source,
+      source: redact.source(item),
       verified: item.verified,
       status: item.status,
       ref: item.ref,

@@ -71,6 +71,22 @@ npm run reset:demo
 
 ---
 
+## Responsible AI
+
+The AI Investigation page shows, for every report, how it was produced and checked:
+
+- **Deterministic scores.** The risk level and confidence score are computed by fixed rules
+  from the stored record (`src/lib/analysis.ts`). Gemini is never asked for them; the panel
+  lists every rule and its points.
+- **Hallucination guard.** Every record id Gemini cites is checked against the record it was
+  shown. Invented ids are removed and the rate is logged.
+- **Privacy.** Photos are re-encoded in the browser (GPS and other metadata removed) and stored
+  under random file names. Account names, emails and passwords never reach the model: names in
+  records are replaced with roles before any prompt (`src/lib/ai-privacy.ts`).
+- **Transparency log.** Every AI request is recorded — engine, model, outcome, latency, token
+  counts, citation check — and shown in the panel (`GET /api/ai-log`). Questions, answers and
+  identities are never logged.
+
 ## Modules
 
 | Route | What it does |

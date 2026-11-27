@@ -11,7 +11,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/Panel";
-import { SUGGESTED_QUESTIONS, type AskAnswer } from "@/lib/ask";
+import { SUGGESTED_QUESTIONS } from "@/lib/ask-suggestions";
+import type { AskAnswer } from "@/lib/ask";
 
 export default function CivicAsk() {
   const [question, setQuestion] = useState("");

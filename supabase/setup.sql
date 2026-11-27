@@ -11,7 +11,8 @@ create table if not exists app_state (
 -- No policies on purpose: only the server-side service role key can read or write.
 alter table app_state enable row level security;
 
-insert into app_state (key) values ('issues'), ('governance')
+-- (Rows are also created automatically on first use; listing them here is just explicit.)
+insert into app_state (key) values ('issues'), ('governance'), ('ai_audit')
 on conflict (key) do nothing;
 
 -- Photo storage (Part 5). Public so <img> tags can load photos directly; file
