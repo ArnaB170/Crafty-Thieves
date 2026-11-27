@@ -59,19 +59,56 @@ export function sectorCitation(sector: Sector): AskCitation {
   return { label: `${sector.code} · ${sector.name}`, href: `/civic-issues?sector=${sector.id}` };
 }
 
-/** Resolves AI-supplied record ids into real links, dropping anything unknown. */
-export function citationsForRefs(refs: unknown, issues: Issue[] = ISSUES): AskCitation[] {
+/**
+ * Links an evidence record to the page that shows it — its issue, else its
+ * project. Evidence has no page of its own.
+ */
+export function evidenceCitation(
+  item: Evidence,
+  issues: Issue[] = ISSUES
+): AskCitation | null {
+  // Links can be stored on either side: the evidence's own issueId/projectId,
+  // or the issue's/project's evidenceIds list (how the seed data links them).
+  const issue = item.issueId
+    ? issues.find((entry) => entry.id === item.issueId)
+    : issues.find((entry) => entry.evidenceIds.includes(item.id));
+  if (issue) {
+    return { label: `Evidence · ${item.title}`, href: `/civic-issues/${issue.id}` };
+  }
+  const project = item.projectId
+    ? PROJECTS.find((entry) => entry.id === item.projectId)
+    : PROJECTS.find((entry) => entry.evidenceIds.includes(item.id));
+  if (project) {
+    return { label: `Evidence · ${item.title}`, href: `/public-projects/${project.id}` };
+  }
+  return null;
+}
+
+/** Resolves AI-supplied record ids into real links, dropping anything unknown or duplicated. */
+export function citationsForRefs(
+  refs: unknown,
+  issues: Issue[] = ISSUES,
+  evidence: Evidence[] = SEED_EVIDENCE
+): AskCitation[] {
   if (!Array.isArray(refs)) return [];
   const citations: AskCitation[] = [];
+  const seen = new Set<string>();
   for (const raw of refs) {
-    if (typeof raw !== "string") continue;
+    if (typeof raw !== "string" || seen.has(raw)) continue;
+    seen.add(raw);
     const project = PROJECTS.find((item) => item.id === raw);
     if (project) {
       citations.push(projectCitation(project));
       continue;
     }
     const issue = issues.find((item) => item.id === raw);
-    if (issue) citations.push(issueCitation(issue));
+    if (issue) {
+      citations.push(issueCitation(issue));
+      continue;
+    }
+    const item = evidence.find((entry) => entry.id === raw);
+    const citation = item ? evidenceCitation(item, issues) : null;
+    if (citation) citations.push(citation);
   }
   return citations.slice(0, 6);
 }
@@ -393,7 +430,23 @@ export function answerQuestion(
 /* ------------------------------------------------------------------ */
 
 /** Compact digest of the dataset so Gemini can answer without inventing data. */
-export function buildAskDigest(issues: Issue[] = ISSUES) {
+/** Caps free text sent to the model (citizen descriptions and notes can be long). */
+function clip(text: string | undefined, max: number): string | undefined {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
+}
+
+/** Most history entries kept per issue (the newest), so one busy issue can't crowd out the rest. */
+const MAX_HISTORY_PER_ISSUE = 8;
+
+/**
+ * The dataset Gemini answers from: every project (with milestones), issue
+ * (with description and status history) and evidence record (metadata only —
+ * never the photo itself). Free text is clipped, and optional fields are left
+ * out when empty to keep the payload compact.
+ */
+export function buildAskDigest(issues: Issue[] = ISSUES, evidence: Evidence[] = SEED_EVIDENCE) {
   const totals = getBudgetTotals();
   return {
     snapshotDate: "2025-07-22",
@@ -414,7 +467,9 @@ export function buildAskDigest(issues: Issue[] = ISSUES) {
       id: project.id,
       code: project.code,
       name: project.name,
+      description: clip(project.description, 400),
       sectorId: project.sectorId,
+      location: project.location,
       category: project.category,
       authority: project.authority,
       status: project.status,
@@ -422,13 +477,26 @@ export function buildAskDigest(issues: Issue[] = ISSUES) {
       reportedExpenditureBdt: project.reportedExpenditureBdt,
       verifiedExpenditureBdt: project.verifiedExpenditureBdt ?? null,
       verifiedProgressPercent: project.verifiedProgressPercent,
+      startDate: project.startDate,
       plannedCompletionDate: project.plannedCompletionDate,
+      actualCompletionDate: project.actualCompletionDate,
       overdueDays: getProjectOverdueDays(project),
+      workNote: clip(project.workNote, 300),
+      milestones: project.milestones.map((milestone) => ({
+        title: milestone.title,
+        plannedDate: milestone.plannedDate,
+        actualDate: milestone.actualDate,
+        status: milestone.status,
+        note: clip(milestone.note, 200),
+      })),
+      evidenceIds: project.evidenceIds,
+      issueIds: project.issueIds,
     })),
     issues: issues.map((issue) => ({
       id: issue.id,
       code: issue.code,
       title: issue.title,
+      description: clip(issue.description, 400),
       category: issue.category,
       sectorId: issue.sectorId,
       location: issue.location,
@@ -436,8 +504,31 @@ export function buildAskDigest(issues: Issue[] = ISSUES) {
       status: issue.status,
       severity: issue.severity,
       reportedAt: issue.reportedAt,
+      resolvedAt: issue.resolvedAt,
       reportCount: issue.reportCount,
       projectId: issue.projectId ?? null,
+      reopensIssueId: issue.reopensIssueId,
+      evidenceIds: issue.evidenceIds,
+      history: issue.history.slice(-MAX_HISTORY_PER_ISSUE).map((event) => ({
+        at: event.at,
+        status: event.status,
+        actor: event.actor,
+        note: clip(event.note, 200),
+      })),
+    })),
+    evidence: evidence.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      category: item.category,
+      title: item.title,
+      description: clip(item.description, 300),
+      capturedAt: item.capturedAt,
+      source: item.source,
+      verified: item.verified,
+      status: item.status,
+      ref: item.ref,
+      issueId: item.issueId,
+      projectId: item.projectId,
     })),
   };
 }
