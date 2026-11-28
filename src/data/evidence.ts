@@ -1,4 +1,4 @@
-import type { Evidence } from "@/types/citytrace";
+﻿import type { Evidence } from "@/types/citytrace";
 
 /**
  * Simulated evidence archive.
@@ -13,7 +13,7 @@ import type { Evidence } from "@/types/citytrace";
  * the Transparency Dashboard and AI Investigation Engine surface.
  */
 export const EVIDENCE: Evidence[] = [
-  /* ---------------- P-R01 · Arterial road resurfacing ---------------- */
+  /* ---------------- P-R01 Â· Arterial road resurfacing ---------------- */
   {
     id: "EV-PR01-01",
     kind: "photo",
@@ -60,7 +60,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "LEDGER-2025-0402",
   },
 
-  /* ---------------- P-D02 · Storm drainage & box culvert -------------- */
+  /* ---------------- P-D02 Â· Storm drainage & box culvert -------------- */
   {
     id: "EV-PD02-01",
     kind: "photo",
@@ -106,7 +106,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "QS-2025-0715",
   },
 
-  /* ---------------- P-L03 · Smart LED streetlight corridor ------------- */
+  /* ---------------- P-L03 Â· Smart LED streetlight corridor ------------- */
   {
     id: "EV-PL03-01",
     kind: "photo",
@@ -137,15 +137,14 @@ export const EVIDENCE: Evidence[] = [
     source: "Municipal accounts cell",
     verified: true,
     description:
-      "Final audited spend ৳ 8,50,000 below ceiling; balance returned to municipal reserve.",
+      "Final audited spend à§³ 8,50,000 below ceiling; balance returned to municipal reserve.",
     ref: "REC-2024-1228",
   },
 
-  /* ---------------- P-W05 · Waste transfer station -------------------- */
+  /* ---------------- P-W05 Â· Waste transfer station -------------------- */
   {
     id: "EV-PW05-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-pw05-01.jpg",
     title: "Compactor bay slab in progress",
     capturedAt: "2025-05-02",
     source: "Citizen upload",
@@ -165,7 +164,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "QS-2025-0610",
   },
 
-  /* ---------------- P-WTR06 · Water line rehabilitation --------------- */
+  /* ---------------- P-WTR06 Â· Water line rehabilitation --------------- */
   {
     id: "EV-PWTR06-01",
     kind: "document",
@@ -188,11 +187,10 @@ export const EVIDENCE: Evidence[] = [
       "Service trench opened for water main works and left unsurfaced through the monsoon.",
   },
 
-  /* ---------------- P-R07 · Pedestrian crossing retrofit -------------- */
+  /* ---------------- P-R07 Â· Pedestrian crossing retrofit -------------- */
   {
     id: "EV-PR07-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-pr07-01.jpg",
     title: "Signal retrofit complete",
     capturedAt: "2024-10-08",
     source: "Municipal field inspection",
@@ -211,7 +209,7 @@ export const EVIDENCE: Evidence[] = [
       "Thirty days of activation counts showing the retrofit is functioning as designed.",
   },
 
-  /* ---------------- P-D08 · Storm drain desilting --------------------- */
+  /* ---------------- P-D08 Â· Storm drain desilting --------------------- */
   {
     id: "EV-PD08-01",
     kind: "document",
@@ -225,7 +223,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PD08-02",
     kind: "photo",
-    imageUrl: "/evidence/ev-pd08-02.jpg",
     title: "Partial desilting at south outfall",
     capturedAt: "2025-06-12",
     source: "Citizen upload",
@@ -234,7 +231,7 @@ export const EVIDENCE: Evidence[] = [
       "Outfall partially cleared; upstream sections still silted to within 300 mm of the crown.",
   },
 
-  /* ---------------- P-R10 · Intersection reconstruction --------------- */
+  /* ---------------- P-R10 Â· Intersection reconstruction --------------- */
   {
     id: "EV-PR10-01",
     kind: "document",
@@ -249,7 +246,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PR10-02",
     kind: "photo",
-    imageUrl: "/evidence/ev-pr10-02.jpg",
     title: "Excavated intersection, unshored",
     capturedAt: "2025-03-05",
     source: "Citizen upload",
@@ -258,11 +254,10 @@ export const EVIDENCE: Evidence[] = [
       "Open excavation left unshored and unlit; works visibly suspended at the time of capture.",
   },
 
-  /* ---------------- P-S11 · School safety walkway --------------------- */
+  /* ---------------- P-S11 Â· School safety walkway --------------------- */
   {
     id: "EV-PS11-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-ps11-01.jpg",
     title: "Walkway handover",
     capturedAt: "2024-07-19",
     source: "Municipal field inspection",
@@ -286,7 +281,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-BRS-02",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-brs-02.jpg",
     title: "Same spot, fourteen months later",
     capturedAt: "2024-05-09",
     source: "Citizen upload",
@@ -308,7 +302,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CAN-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-can-01.jpg",
     title: "Silted outfall mouth",
     capturedAt: "2022-10-02",
     source: "Citizen upload",
@@ -319,7 +312,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CAN-02",
     kind: "satellite",
-    imageUrl: "/evidence/ev-iss-can-02.jpg",
     title: "Flood extent over Canal West",
     capturedAt: "2025-07-16",
     source: "Simulated satellite tile",
@@ -330,7 +322,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-NGM-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-ngm-01.jpg",
     title: "Overflowing bins, Market Lane",
     capturedAt: "2025-04-11",
     source: "Citizen upload",
@@ -341,7 +332,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-NGM-02",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-ngm-02.jpg",
     title: "Same bins, still uncollected",
     capturedAt: "2025-06-02",
     source: "Citizen upload",
@@ -362,7 +352,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CC-02",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-cc-02.jpg",
     title: "Open manhole beside the crossing",
     capturedAt: "2025-05-19",
     source: "Citizen upload",
@@ -383,7 +372,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-SM-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-sm-01.jpg",
     title: "Faded zebra crossing outside school gate",
     capturedAt: "2024-08-11",
     source: "Citizen upload",
@@ -394,7 +382,6 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-FP-01",
     kind: "photo",
-    imageUrl: "/evidence/ev-iss-fp-01.jpg",
     title: "Footpath encroachment at bus stop",
     capturedAt: "2025-05-30",
     source: "Citizen upload",
