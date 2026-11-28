@@ -26,6 +26,7 @@ import { readState, updateState } from "./db";
 import { canUserPerform, isValidTransition, normalizeIssueStatus } from "./permissions";
 import { DEMO_NOW } from "./stats";
 import { distanceMeters, toLngLat } from "./geo";
+import { mostRecentlyResolved } from "./reopen";
 
 /**
  * Runtime civic issue, evidence verification, repair cycle, and accountability timeline store.
@@ -840,7 +841,7 @@ function resolveLocationMatch(
   const matchingIssues = all
     .filter((issue) => issue.locationKey === matchedKey)
     .sort((a, b) => a.reportedAt.localeCompare(b.reportedAt));
-  const resolvedPrior = matchingIssues.find((issue) => issue.status === "resolved");
+  const resolvedPrior = mostRecentlyResolved(matchingIssues);
 
   return {
     locationKey: matchedKey,
