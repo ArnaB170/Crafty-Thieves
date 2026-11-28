@@ -568,7 +568,13 @@ export interface EvidenceCitation {
 
 /* AI transparency log (see src/lib/ai-audit.ts) */
 
-export type AiRoute = "/api/investigate" | "/api/ask" | "/api/ingest-document" | "/api/issues";
+export type AiRoute =
+  | "/api/investigate"
+  | "/api/ask"
+  | "/api/ingest-document"
+  | "/api/issues"
+  | "/api/triage-photo"
+  | "/api/compare";
 
 export type AiOutcome =
   /** The model answered and its output was used. */

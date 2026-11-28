@@ -25,6 +25,7 @@ import {
 import { readState, updateState } from "./db";
 import { canUserPerform, isValidTransition, normalizeIssueStatus } from "./permissions";
 import { DEMO_NOW } from "./stats";
+import { distanceMeters, toLngLat } from "./geo";
 
 /**
  * Runtime civic issue, evidence verification, repair cycle, and accountability timeline store.
@@ -2011,4 +2012,101 @@ export async function moderateEvidence(
 
     return { ok: true, evidence: updatedEvidence };
   });
+}
+
+/* ------------------------------------------------------------------ */
+/* Possible duplicates (before filing)                                 */
+/* ------------------------------------------------------------------ */
+
+/** Open issues of the same category closer than this are possible duplicates. */
+export const DUPLICATE_RADIUS_M = 500;
+
+export interface DuplicateCandidate {
+  id: string;
+  code: string;
+  title: string;
+  /** Original-language title, when the report was not written in English. */
+  originalTitle?: string;
+  status: Issue["status"];
+  reportCount: number;
+  location: string;
+  /** Metres from the new report, when both positions are known. */
+  distanceM?: number;
+  /** How the match was found. */
+  basis: "distance" | "same_location" | "similar_location";
+}
+
+const LOCATION_STOPWORDS = new Set([
+  "road", "street", "lane", "near", "the", "and", "with", "from", "junction", "ward",
+  "sector", "block", "blocks", "main", "side", "opposite", "beside", "front",
+]);
+
+function locationWords(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word.length >= 4 && !LOCATION_STOPWORDS.has(word))
+  );
+}
+
+/**
+ * Open issues of the same category that a new report is likely to duplicate.
+ *
+ * Position, strongest first: the pinned map point; else the position of a
+ * recognised street or corridor (the same matching used when filing); else no
+ * position — then only same-sector issues sharing street-name words are
+ * offered, labelled as a weaker "similar location" match.
+ */
+export async function findPossibleDuplicates(input: {
+  sectorId: string;
+  category: Issue["category"];
+  location: string;
+  locationKey?: string;
+  coordinates?: MapPosition;
+}): Promise<DuplicateCandidate[]> {
+  const store = await readStore();
+  const open = issuesFrom(store).filter(
+    (issue) => issue.category === input.category && issue.status !== "resolved"
+  );
+  const match = resolveLocationMatch(store, input.location, input.sectorId, input.locationKey);
+  const position = input.coordinates ?? match?.baseCoordinates;
+  const here = position ? toLngLat(input.sectorId, position) : null;
+  const words = locationWords(input.location);
+
+  const candidates: DuplicateCandidate[] = [];
+  for (const issue of open) {
+    const distance = here
+      ? Math.round(distanceMeters(here, toLngLat(issue.sectorId, issue.coordinates)))
+      : undefined;
+    let basis: DuplicateCandidate["basis"] | null = null;
+    if (distance !== undefined && distance <= DUPLICATE_RADIUS_M) basis = "distance";
+    else if (match && issue.locationKey === match.locationKey) basis = "same_location";
+    else if (!here && issue.sectorId === input.sectorId && words.size > 0) {
+      const theirs = locationWords(issue.location);
+      if ([...words].some((word) => theirs.has(word))) basis = "similar_location";
+    }
+    if (!basis) continue;
+    candidates.push({
+      id: issue.id,
+      code: issue.code,
+      title: issue.title,
+      ...(issue.original ? { originalTitle: issue.original.title } : {}),
+      status: issue.status,
+      reportCount: issue.reportCount,
+      location: issue.location,
+      ...(distance !== undefined ? { distanceM: distance } : {}),
+      basis,
+    });
+  }
+
+  const rank = { distance: 0, same_location: 1, similar_location: 2 } as const;
+  return candidates
+    .sort(
+      (a, b) =>
+        rank[a.basis] - rank[b.basis] ||
+        (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity) ||
+        b.reportCount - a.reportCount
+    )
+    .slice(0, 3);
 }

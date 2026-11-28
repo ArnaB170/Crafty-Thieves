@@ -1,6 +1,12 @@
 import type { IssueCategory } from "@/types/citytrace";
 import type { Language } from "@/lib/bangla";
 
+const BANGLA_DIGITS = "\u09E6\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF";
+
+function toBanglaDigits(value: number): string {
+  return String(value).replace(/[0-9]/g, (digit) => BANGLA_DIGITS[Number(digit)]);
+}
+
 /**
  * Report form text in English and Bangla. The language toggle only changes
  * this interface text — the server detects the language of what the citizen
@@ -48,6 +54,33 @@ export interface ReportFormStrings {
   signInRequired: string;
   submitFailed: (status: number) => string;
   networkError: string;
+  triage: {
+    heading: string;
+    checking: string;
+    defect: string;
+    category: string;
+    severity: string;
+    severityLevels: Record<1 | 2 | 3 | 4 | 5, string>;
+    confidence: (percent: number) => string;
+    filled: (fields: string) => string;
+    titleField: string;
+    categoryField: string;
+    notFilledLowConfidence: string;
+    notCivic: string;
+    noteSuggestionsOnly: string;
+    unavailable: string;
+    undo: string;
+  };
+  duplicates: {
+    heading: (count: number) => string;
+    intro: string;
+    metres: (m: number) => string;
+    sameLocation: string;
+    similarLocation: string;
+    reports: (n: number) => string;
+    confirmInstead: string;
+    keepFiling: string;
+  };
 }
 
 export const REPORT_FORM_STRINGS: Record<Language, ReportFormStrings> = {
@@ -100,6 +133,41 @@ export const REPORT_FORM_STRINGS: Record<Language, ReportFormStrings> = {
     signInRequired: "Please sign in to file a civic report.",
     submitFailed: (status) => `Submission failed (HTTP ${status}).`,
     networkError: "Network error while submitting. Check your connection and try again.",
+    triage: {
+      heading: "AI Pre-Assessment",
+      checking: "Looking at your photo…",
+      defect: "Looks like",
+      category: "Category",
+      severity: "Estimated severity",
+      severityLevels: {
+        1: "1/5 · minor",
+        2: "2/5 · nuisance",
+        3: "3/5 · significant",
+        4: "4/5 · serious hazard",
+        5: "5/5 · immediate danger",
+      },
+      confidence: (percent) => `Model's own confidence: ${percent}%`,
+      filled: (fields) => `Filled in for you: ${fields}. Check and edit before filing.`,
+      titleField: "title",
+      categoryField: "category",
+      notFilledLowConfidence: "Confidence is low, so nothing was filled in — use these only as hints.",
+      notCivic: "This photo may not show a public-infrastructure problem. Nothing was filled in.",
+      noteSuggestionsOnly:
+        "Suggestions only. Official severity is set by reviewers, not by AI. The photo is not stored by this check.",
+      unavailable: "AI pre-assessment isn't available right now — you can file the report as usual.",
+      undo: "Undo",
+    },
+    duplicates: {
+      heading: (count) =>
+        count === 1 ? "A similar open issue is already reported nearby" : `${count} similar open issues are already reported nearby`,
+      intro: "If it's the same problem, confirming it adds weight to the existing report instead of splitting it.",
+      metres: (m) => `${m} m away`,
+      sameLocation: "Same location",
+      similarLocation: "Similar street name",
+      reports: (n) => (n === 1 ? "1 report" : `${n} reports`),
+      confirmInstead: "Open & confirm this one",
+      keepFiling: "It's a different problem — keep filing",
+    },
   },
   bn: {
     languageLabel: "ফর্মের ভাষা",
@@ -151,6 +219,43 @@ export const REPORT_FORM_STRINGS: Record<Language, ReportFormStrings> = {
     signInRequired: "রিপোর্ট জমা দিতে অনুগ্রহ করে সাইন ইন করুন।",
     submitFailed: (status) => `রিপোর্ট জমা দেওয়া যায়নি (HTTP ${status})।`,
     networkError: "নেটওয়ার্ক সমস্যার কারণে জমা দেওয়া যায়নি। সংযোগ দেখে আবার চেষ্টা করুন।",
+    triage: {
+      heading: "AI প্রাথমিক মূল্যায়ন",
+      checking: "আপনার ছবিটি দেখা হচ্ছে…",
+      defect: "দেখে মনে হচ্ছে",
+      category: "ধরন",
+      severity: "আনুমানিক গুরুত্ব",
+      severityLevels: {
+        1: "১/৫ · সামান্য",
+        2: "২/৫ · অসুবিধাজনক",
+        3: "৩/৫ · উল্লেখযোগ্য",
+        4: "৪/৫ · গুরুতর ঝুঁকি",
+        5: "৫/৫ · তাৎক্ষণিক বিপদ",
+      },
+      confidence: (percent) => `মডেলের নিজস্ব আস্থা: ${toBanglaDigits(percent)}%`,
+      filled: (fields) => `আপনার জন্য পূরণ করা হয়েছে: ${fields}। জমা দেওয়ার আগে দেখে নিন ও দরকার হলে বদলান।`,
+      titleField: "শিরোনাম",
+      categoryField: "ধরন",
+      notFilledLowConfidence: "আস্থা কম, তাই কিছু পূরণ করা হয়নি — এগুলো শুধু ইঙ্গিত হিসেবে ব্যবহার করুন।",
+      notCivic: "ছবিটিতে হয়তো কোনো গণ-অবকাঠামোর সমস্যা নেই। কিছু পূরণ করা হয়নি।",
+      noteSuggestionsOnly:
+        "এগুলো শুধু পরামর্শ। আনুষ্ঠানিক গুরুত্ব নির্ধারণ করেন পর্যালোচকরা, AI নয়। এই যাচাইয়ে ছবিটি সংরক্ষণ করা হয় না।",
+      unavailable: "AI প্রাথমিক মূল্যায়ন এখন পাওয়া যাচ্ছে না — আপনি স্বাভাবিকভাবে রিপোর্ট জমা দিতে পারেন।",
+      undo: "ফিরিয়ে নিন",
+    },
+    duplicates: {
+      heading: (count) =>
+        count === 1
+          ? "কাছেই একই ধরনের একটি খোলা সমস্যা আগেই জানানো হয়েছে"
+          : `কাছেই একই ধরনের ${toBanglaDigits(count)}টি খোলা সমস্যা আগেই জানানো হয়েছে`,
+      intro: "একই সমস্যা হলে নতুন রিপোর্ট না করে আগেরটি নিশ্চিত করুন — এতে রিপোর্টটি আরও জোরালো হয়।",
+      metres: (m) => `${toBanglaDigits(m)} মিটার দূরে`,
+      sameLocation: "একই স্থান",
+      similarLocation: "রাস্তার নাম মিলছে",
+      reports: (n) => `${toBanglaDigits(n)}টি রিপোর্ট`,
+      confirmInstead: "খুলুন ও নিশ্চিত করুন",
+      keepFiling: "এটি ভিন্ন সমস্যা — রিপোর্ট চালিয়ে যান",
+    },
   },
 };
 

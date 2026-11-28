@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { compressImageFile, ImageCompressionError } from "@/utils/compressImage";
@@ -25,6 +25,14 @@ import {
   REPORT_FORM_STRINGS,
   type ReportFormStrings,
 } from "@/components/issues/reportFormStrings";
+import {
+  DuplicateSuggestions,
+  PREFILL_MIN_CONFIDENCE,
+  PhotoTriagePanel,
+  type TriageState,
+} from "@/components/issues/ReportAssistPanels";
+import type { PhotoAssessment } from "@/lib/photo-triage";
+import type { DuplicateCandidate } from "@/lib/issue-store";
 import {
   ISSUE_CATEGORIES,
   type IssueCategory,
@@ -181,12 +189,123 @@ export default function ReportIssueForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
 
+  /* AI pre-assessment of the attached photo (suggestions only). */
+  const [triage, setTriage] = useState<TriageState>({ status: "idle" });
+  const [categoryTouched, setCategoryTouched] = useState(false);
+  // Latest values for the async triage result, which may arrive after the citizen typed.
+  const latest = useRef({ title, category, categoryTouched, language });
+  useEffect(() => {
+    latest.current = { title, category, categoryTouched, language };
+  }, [title, category, categoryTouched, language]);
+
+  const suggestedTitle = (assessment: PhotoAssessment, lang: Language) =>
+    lang === "bn" && assessment.suggestedTitle.bn
+      ? assessment.suggestedTitle.bn
+      : assessment.suggestedTitle.en;
+
+  // Switching language swaps an AI-filled title the citizen hasn't edited.
+  const [triageLanguage, setTriageLanguage] = useState<Language>(language);
+  if (triageLanguage !== language) {
+    setTriageLanguage(language);
+    if (
+      triage.status === "done" &&
+      triage.filled.title &&
+      title === suggestedTitle(triage.assessment, triageLanguage)
+    ) {
+      setTitle(suggestedTitle(triage.assessment, language));
+    }
+  }
+
+  const runTriage = async (dataUrl: string, pick: number) => {
+    setTriage({ status: "checking" });
+    try {
+      const response = await fetch("/api/triage-photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoDataUrl: dataUrl }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        assessment?: PhotoAssessment | null;
+      };
+      if (pick !== photoPickRef.current) return;
+      const assessment = response.ok ? payload.assessment : null;
+      if (!assessment) {
+        setTriage({ status: "unavailable" });
+        return;
+      }
+
+      // Fill only empty / untouched fields, and only when the model is fairly sure.
+      const filled: Extract<TriageState, { status: "done" }>["filled"] = {};
+      if (assessment.isCivicIssue && assessment.confidence >= PREFILL_MIN_CONFIDENCE) {
+        if (!latest.current.title.trim()) {
+          filled.title = { previous: latest.current.title };
+          setTitle(suggestedTitle(assessment, latest.current.language));
+        }
+        if (!latest.current.categoryTouched) {
+          filled.category = { previous: latest.current.category };
+          setCategory(assessment.suggestedCategory);
+        }
+      }
+      setTriage({ status: "done", assessment, filled });
+    } catch {
+      if (pick === photoPickRef.current) setTriage({ status: "unavailable" });
+    }
+  };
+
+  const undoTriage = () => {
+    if (triage.status !== "done") return;
+    if (triage.filled.title) setTitle(triage.filled.title.previous);
+    if (triage.filled.category) setCategory(triage.filled.category.previous as IssueCategory);
+    setTriage({ ...triage, filled: {} });
+  };
+
+  /* Possible duplicates: deterministic, no AI. Re-checked as category/location change. */
+  const duplicateQuery = (() => {
+    if (!pinnedCoordinates && !locationKey && location.trim().length < 3) return null;
+    const params = new URLSearchParams({ sectorId, category, location: location.trim() });
+    if (locationKey) params.set("locationKey", locationKey);
+    if (pinnedCoordinates) {
+      params.set("x", String(pinnedCoordinates[0]));
+      params.set("z", String(pinnedCoordinates[1]));
+    }
+    return params.toString();
+  })();
+  const [nearby, setNearby] = useState<{ query: string; candidates: DuplicateCandidate[] } | null>(
+    null
+  );
+  const [dismissedQuery, setDismissedQuery] = useState<string | null>(null);
+  useEffect(() => {
+    if (!duplicateQuery) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/issues/nearby?${duplicateQuery}`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { candidates?: DuplicateCandidate[] };
+        setNearby({ query: duplicateQuery, candidates: payload.candidates ?? [] });
+      } catch {
+        // Aborted or offline: the suggestion is optional.
+      }
+    }, 500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [duplicateQuery]);
+  const duplicates =
+    duplicateQuery && nearby?.query === duplicateQuery && dismissedQuery !== duplicateQuery
+      ? nearby.candidates
+      : [];
+
   const onPickFile = async (file: File | null) => {
     const pick = ++photoPickRef.current;
     setErrors((previous) => ({ ...previous, photo: undefined }));
     if (!file) {
       setPhoto(null);
       setPreparingPhoto(false);
+      setTriage({ status: "idle" });
       return;
     }
 
@@ -197,6 +316,7 @@ export default function ReportIssueForm({
       const dataUrl = await compressImageFile(file);
       if (pick !== photoPickRef.current) return;
       setPhoto({ name: file.name, dataUrl });
+      void runTriage(dataUrl, pick);
     } catch (caught) {
       if (pick !== photoPickRef.current) return;
       setPhoto(null);
@@ -399,7 +519,10 @@ export default function ReportIssueForm({
             id="issue-category"
             required
             value={category}
-            onChange={(event) => setCategory(event.target.value as IssueCategory)}
+            onChange={(event) => {
+              setCategory(event.target.value as IssueCategory);
+              setCategoryTouched(true);
+            }}
             className={fieldClasses}
           >
             {ISSUE_CATEGORIES.map((value) => (
@@ -531,6 +654,7 @@ export default function ReportIssueForm({
                 onClick={() => {
                   photoPickRef.current += 1;
                   setPhoto(null);
+                  setTriage({ status: "idle" });
                   if (fileInputRef.current) fileInputRef.current.value = "";
                 }}
                 className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#1D1D1F] shadow-sm hover:text-[#C9241B] cursor-pointer"
@@ -563,7 +687,14 @@ export default function ReportIssueForm({
         {errors.photo ? (
           <span className="text-[12px] text-[#C9241B]">{errors.photo}</span>
         ) : null}
+        <PhotoTriagePanel state={triage} t={t} onUndo={undoTriage} />
       </div>
+
+      <DuplicateSuggestions
+        candidates={duplicates}
+        t={t}
+        onDismiss={() => setDismissedQuery(duplicateQuery)}
+      />
 
       {formError ? (
         <p className="flex items-start gap-2 rounded-[14px] border border-[#FF3B30]/20 bg-[#FF3B30]/[0.08] px-3.5 py-2.5 text-[13px] text-[#C9241B]">
