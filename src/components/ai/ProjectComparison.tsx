@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, GitCompareArrows, Sparkles } from "lucide-react";
+import { ArrowRight, GitCompareArrows, Loader2, Scale, Sparkles } from "lucide-react";
 import { Panel, PanelHeader } from "@/components/ui/Panel";
 import { Badge } from "@/components/ui/Badge";
 import { ProgressBar, SpendBar } from "@/components/ui/Data";
@@ -19,6 +19,7 @@ import {
   formatPercent,
   projectStatusTone,
 } from "@/utils/formatters";
+import type { ComparisonResponse } from "@/lib/comparison";
 
 function ProjectCompareCard({
   project,
@@ -142,6 +143,154 @@ function ProjectCompareCard({
   );
 }
 
+type SynthesisState =
+  | { pair: string; status: "loading" }
+  | { pair: string; status: "error"; message: string }
+  | { pair: string; status: "done"; result: ComparisonResponse };
+
+function ComparativeReasoning({ left, right }: { left: Project; right: Project }) {
+  const pair = `${left.id}|${right.id}`;
+  const [state, setState] = useState<SynthesisState | null>(null);
+  // Results belong to the pair they were asked for; changing a case hides them.
+  const current = state?.pair === pair ? state : null;
+  const same = left.id === right.id;
+
+  const explain = async () => {
+    setState({ pair, status: "loading" });
+    try {
+      const response = await fetch("/api/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectA: left.id, projectB: right.id }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as Partial<ComparisonResponse> & {
+        error?: string;
+      };
+      setState((previous: SynthesisState | null) =>
+        previous?.pair !== pair
+          ? previous
+          : response.ok && payload.bullets
+            ? { pair, status: "done", result: payload as ComparisonResponse }
+            : {
+                pair,
+                status: "error",
+                message: payload.error ?? `The comparison could not be generated (HTTP ${response.status}).`,
+              }
+      );
+    } catch {
+      setState((previous: SynthesisState | null) =>
+        previous?.pair !== pair
+          ? previous
+          : { pair, status: "error", message: "Network error — check your connection and try again." }
+      );
+    }
+  };
+
+  const result = current?.status === "done" ? current.result : null;
+  const sideName = (side: "A" | "B") =>
+    side === "A" ? `Case A (${left.code})` : `Case B (${right.code})`;
+
+  return (
+    <section
+      aria-label="AI comparative reasoning"
+      className="flex flex-col gap-3 rounded-[16px] border border-[#5856D6]/20 bg-[#5856D6]/[0.04] p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="flex items-center gap-1.5 text-[14px] font-semibold text-[#1D1D1F]">
+            <Sparkles className="h-4 w-4 text-[#5856D6]" /> AI Comparative Reasoning
+          </h3>
+          <p className="mt-0.5 text-[12px] text-[#6E6E73]">
+            Why did one case perform better? Three reasons, grounded in both records.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void explain()}
+          disabled={same || current?.status === "loading"}
+          className="print-hidden inline-flex items-center gap-1.5 rounded-full bg-[#5856D6] px-4 py-1.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#4A48C4] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+        >
+          {current?.status === "loading" ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Analysing…
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-3.5 w-3.5" /> {result ? "Explain again" : "Explain the difference"}
+            </>
+          )}
+        </button>
+      </div>
+
+      {same ? (
+        <p className="text-[12px] text-[#6E6E73]">Choose two different cases to compare.</p>
+      ) : null}
+
+      {current?.status === "error" ? (
+        <p className="text-[12.5px] text-[#C9241B]">{current.message}</p>
+      ) : null}
+
+      {result ? (
+        <>
+          <p className="flex flex-wrap items-center gap-2 rounded-[12px] border border-black/[0.05] bg-white px-3 py-2 text-[12.5px] text-[#1D1D1F]">
+            <Scale className="h-3.5 w-3.5 shrink-0 text-[#5856D6]" />
+            <span className="font-semibold">
+              {result.verdict.stronger === "tie"
+                ? "No clear winner"
+                : `${sideName(result.verdict.stronger)} performed better`}
+            </span>
+            <span className="text-[#6E6E73]">— decided by fixed rules: {result.verdict.basis}.</span>
+          </p>
+
+          <ul className="flex flex-col gap-2">
+            {result.bullets.map((bullet, index) => (
+              <li key={index} className="flex gap-2.5 text-[13px] leading-relaxed text-[#1D1D1F]">
+                <span className="mt-[3px] flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#5856D6]/[0.12] text-[11px] font-semibold text-[#4240A8] tabular-nums">
+                  {index + 1}
+                </span>
+                <span>
+                  {bullet.text}
+                  {bullet.recordRefs.length > 0 ? (
+                    <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
+                      {bullet.recordRefs.map((ref) => (
+                        <span
+                          key={ref}
+                          className="rounded-md bg-black/[0.05] px-1.5 py-px font-mono text-[10.5px] text-[#48484A]"
+                        >
+                          {ref}
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-black/[0.06] pt-2.5 text-[11.5px] text-[#6E6E73]">
+            {result.source === "gemini" ? (
+              <Badge tone="info">Written by {result.model}</Badge>
+            ) : (
+              <Badge tone="neutral">Rules engine</Badge>
+            )}
+            {result.usedFallback ? <Badge tone="warn">Backup model</Badge> : null}
+            {result.citationCheck && result.citationCheck.refsRemoved > 0 ? (
+              <Badge tone="warn">
+                {result.citationCheck.refsRemoved} invented record id
+                {result.citationCheck.refsRemoved === 1 ? "" : "s"} removed
+              </Badge>
+            ) : null}
+            <span>
+              {result.notice ??
+                "The verdict and every figure come from the rules engine; the AI only explains them. Cited record ids are checked against both records."}
+            </span>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
 export default function ProjectComparison({ issues }: { issues: Issue[] }) {
   const [leftId, setLeftId] = useState("P-R01");
   const [rightId, setRightId] = useState("P-L03");
@@ -200,6 +349,8 @@ export default function ProjectComparison({ issues }: { issues: Issue[] }) {
         <ProjectCompareCard project={left} issues={issues} sideLabel="Case A" />
         <ProjectCompareCard project={right} issues={issues} sideLabel="Case B" />
       </div>
+
+      <ComparativeReasoning left={left} right={right} />
     </Panel>
   );
 }

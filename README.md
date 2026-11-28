@@ -107,6 +107,19 @@ The AI Investigation page shows, for every report, how it was produced and check
   automatically; translation never blocks filing. Phone numbers and emails are removed from every
   report. Ask answers in the language of the question; offline, Bangla questions are mapped onto
   the rules engine's keywords (`src/lib/bangla.ts`).
+- **Photo pre-assessment.** When a citizen attaches a photo, Gemini suggests the defect, a
+  title (English and Bangla), a category and a 1–5 severity estimate with its own confidence
+  (`src/lib/photo-triage.ts`). The form fills only empty or untouched fields, only at ≥ 60 %
+  confidence, labels them "AI Pre-Assessment" and offers Undo. The severity estimate is shown,
+  never stored as official severity. The photo is not stored or logged by this step.
+- **Duplicate check (no AI).** While the report is written, open issues of the same category
+  within 500 m (or at the same recognised street) are offered as "confirm this one instead"
+  (`findPossibleDuplicates` in `src/lib/issue-store.ts`, `GET /api/issues/nearby`).
+- **Comparative reasoning.** On the side-by-side comparison, which project performed better is
+  decided by fixed rules (risk score, then days overdue, then verified progress —
+  `src/lib/comparison.ts`). Gemini writes three explanation bullets from both records; cited ids
+  are checked, and if the model is off, busy or fails the checks the rules engine writes the
+  three bullets from the measures where the projects differ most.
 - **Transparency log.** Every AI request is recorded — engine, model, outcome, latency, token
   counts, citation check — and shown in the panel (`GET /api/ai-log`). Questions, answers and
   identities are never logged.
@@ -119,7 +132,7 @@ The AI Investigation page shows, for every report, how it was produced and check
 | `/city-explorer` | Interactive 3D sector with marker filters, sector framing and evidence previews |
 | `/civic-issues` | Permanent issue register with status/category/sector filters |
 | `/civic-issues/[id]` | Full issue file: history, evidence, related project, prior reports at the location, status management |
-| `/civic-issues/report` | Citizen reporting with photo attachment |
+| `/civic-issues/report` | Citizen reporting (English / বাংলা) with photo attachment, AI photo pre-assessment and a nearby-duplicate check |
 | `/public-projects` | Project explorer with search and status/sector filters |
 | `/public-projects/[id]` | Project ledger: budget position, milestone schedule, evidence, linked issues |
 | `/money-tracker` | Allocated / reported / verified spend with interactive charts |
@@ -134,6 +147,9 @@ The AI Investigation page shows, for every report, how it was produced and check
 | `POST /api/ask` | Answer a civic question from the dataset |
 | `POST /api/investigate` | Generate an evidence-bound investigation report |
 | `POST /api/ingest-document` | Read an invoice / BOQ / inspection report (PDF or photo) and reconcile it against the project ledger |
+| `POST /api/triage-photo` | AI pre-assessment of a report photo (suggestions only; photo not stored) |
+| `GET /api/issues/nearby` | Open issues of the same category within ~500 m of a report being written (no AI) |
+| `POST /api/compare` | Why one project performed better than another: rule-based verdict + 3 grounded bullets |
 | `GET /api/ai-log` | Public AI transparency log (no questions, answers or identities) |
 
 ---
