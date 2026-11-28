@@ -17,6 +17,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PR01-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-pr01-01.jpg",
     title: "Repair #3 full-width re-carpeting",
     capturedAt: "2025-03-11",
     source: "Municipal field inspection",
@@ -39,6 +40,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PR01-03",
     kind: "photo",
+    imageUrl: "/evidence/ev-pr01-03.jpg",
     title: "Blocked side drain at main intersection",
     capturedAt: "2025-07-04",
     source: "Citizen upload",
@@ -62,6 +64,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PD02-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-pd02-01.jpg",
     title: "Half-laid precast culvert spans",
     capturedAt: "2024-11-20",
     source: "Municipal field inspection",
@@ -83,6 +86,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PD02-03",
     kind: "satellite",
+    imageUrl: "/evidence/ev-pd02-03.jpg",
     title: "North outlet joint exposure",
     capturedAt: "2025-07-15",
     source: "Simulated satellite tile",
@@ -106,6 +110,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PL03-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-pl03-01.jpg",
     title: "48 LED poles commissioned",
     capturedAt: "2024-12-18",
     source: "Municipal field inspection",
@@ -140,6 +145,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PW05-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-pw05-01.jpg",
     title: "Compactor bay slab in progress",
     capturedAt: "2025-05-02",
     source: "Citizen upload",
@@ -173,6 +179,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PWTR06-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-pwtr06-02.jpg",
     title: "Open trench on Canal Road",
     capturedAt: "2025-02-14",
     source: "Citizen upload",
@@ -185,6 +192,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PR07-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-pr07-01.jpg",
     title: "Signal retrofit complete",
     capturedAt: "2024-10-08",
     source: "Municipal field inspection",
@@ -217,6 +225,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PD08-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-pd08-02.jpg",
     title: "Partial desilting at south outfall",
     capturedAt: "2025-06-12",
     source: "Citizen upload",
@@ -240,6 +249,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PR10-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-pr10-02.jpg",
     title: "Excavated intersection, unshored",
     capturedAt: "2025-03-05",
     source: "Citizen upload",
@@ -252,6 +262,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-PS11-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-ps11-01.jpg",
     title: "Walkway handover",
     capturedAt: "2024-07-19",
     source: "Municipal field inspection",
@@ -264,6 +275,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-BRS-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-brs-01.jpg",
     title: "Pothole cluster at link road junction",
     capturedAt: "2023-03-14",
     source: "Citizen upload",
@@ -274,6 +286,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-BRS-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-brs-02.jpg",
     title: "Same spot, fourteen months later",
     capturedAt: "2024-05-09",
     source: "Citizen upload",
@@ -284,6 +297,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-BRS-03",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-brs-03.jpg",
     title: "Knee-deep water at the junction",
     capturedAt: "2025-07-04",
     source: "Citizen upload",
@@ -294,6 +308,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CAN-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-can-01.jpg",
     title: "Silted outfall mouth",
     capturedAt: "2022-10-02",
     source: "Citizen upload",
@@ -304,6 +319,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CAN-02",
     kind: "satellite",
+    imageUrl: "/evidence/ev-iss-can-02.jpg",
     title: "Flood extent over Canal West",
     capturedAt: "2025-07-16",
     source: "Simulated satellite tile",
@@ -314,6 +330,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-NGM-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-ngm-01.jpg",
     title: "Overflowing bins, Market Lane",
     capturedAt: "2025-04-11",
     source: "Citizen upload",
@@ -324,6 +341,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-NGM-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-ngm-02.jpg",
     title: "Same bins, still uncollected",
     capturedAt: "2025-06-02",
     source: "Citizen upload",
@@ -344,6 +362,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-CC-02",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-cc-02.jpg",
     title: "Open manhole beside the crossing",
     capturedAt: "2025-05-19",
     source: "Citizen upload",
@@ -364,6 +383,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-SM-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-sm-01.jpg",
     title: "Faded zebra crossing outside school gate",
     capturedAt: "2024-08-11",
     source: "Citizen upload",
@@ -374,6 +394,7 @@ export const EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-FP-01",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-fp-01.jpg",
     title: "Footpath encroachment at bus stop",
     capturedAt: "2025-05-30",
     source: "Citizen upload",

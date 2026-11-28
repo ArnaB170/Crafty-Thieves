@@ -460,10 +460,14 @@ export interface Evidence {
   /** Simulated archive reference, e.g. "WO-2024-0114". */
   ref?: string;
   /**
-   * Inline image for uploaded evidence, stored as a data URL.
-   * Seed evidence uses generated tiles instead.
+   * Uploaded image: an inline data URL, or the public Supabase Storage URL.
    */
   dataUrl?: string;
+  /**
+   * Photo shipped with the app, e.g. "/evidence/ev-iss-brs-01.jpg" (in public/evidence/).
+   * Shown when there is no upload; if the file is missing, the generated tile is shown.
+   */
+  imageUrl?: string;
   /* ---------------- Civic Accountability V2 fields ---------------- */
   category?: EvidenceCategory;
   status?: EvidenceVerificationStatus;

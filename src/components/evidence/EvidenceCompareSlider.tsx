@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Camera, FileText, MoveHorizontal, Radio, Ruler, Satellite } from "lucide-react";
 import type { Evidence, EvidenceKind } from "@/types/citytrace";
 import { formatDate } from "@/utils/formatters";
+import EvidenceImage from "@/components/evidence/EvidenceImage";
 
 const KIND_META: Record<
   EvidenceKind,
@@ -36,12 +37,13 @@ function CompareLayer({ item, side }: { item: Evidence; side: "Before" | "After"
         background: `linear-gradient(135deg var(--in-oklab), hsl(${hue} 42% 94%) 0%, hsl(${(hue + 14) % 360} 36% 88%) 100%)`,
       }}
     >
-      {item.dataUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.dataUrl} alt={item.title} className="absolute inset-0 h-full w-full object-cover" />
-      ) : null}
-
-      <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(15,23,42,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.06)_1px,transparent_1px)] [background-size:20px_20px]" />
+      {/* Real photo when the item has one; otherwise (or if it fails to load) the generated tile. */}
+      <EvidenceImage
+        item={item}
+        fallback={
+          <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(15,23,42,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.06)_1px,transparent_1px)] [background-size:20px_20px]" />
+        }
+      />
 
       <div
         className={`absolute bottom-3 max-w-[44%] rounded-2xl border border-black/[0.08] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-md ${

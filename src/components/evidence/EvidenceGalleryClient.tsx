@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import EvidenceImage from "@/components/evidence/EvidenceImage";
 import {
   AlertTriangle,
   Camera,
@@ -134,17 +135,15 @@ export default function EvidenceGalleryClient({
                 background: `linear-gradient(135deg var(--in-oklab), hsl(${hue} 45% 94%) 0%, hsl(${(hue + 12) % 360} 38% 89%) 100%)`,
               }}
             >
-              {item.dataUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.dataUrl}
-                  alt={item.title}
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              ) : null}
-
-              <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(15,23,42,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.06)_1px,transparent_1px)] [background-size:20px_20px]" />
-              <Icon className="absolute right-2.5 bottom-2.5 h-6 w-6 text-[#1D1D1F]/15" />
+              <EvidenceImage
+                item={item}
+                fallback={
+                  <>
+                    <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(15,23,42,0.06)_1px,transparent_1px),linear-gradient(90deg,rgba(15,23,42,0.06)_1px,transparent_1px)] [background-size:20px_20px]" />
+                    <Icon className="absolute right-2.5 bottom-2.5 h-6 w-6 text-[#1D1D1F]/15" />
+                  </>
+                }
+              />
 
               <div className="absolute top-2 left-2 flex flex-wrap gap-1.5">
                 <span className="rounded-full border border-black/[0.07] bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-[#1D1D1F] backdrop-blur-sm">

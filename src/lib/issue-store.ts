@@ -99,6 +99,7 @@ const SYNTHETIC_REPAIR_EVIDENCE: Evidence[] = [
   {
     id: "EV-ISS-L09-R1",
     kind: "photo",
+    imageUrl: "/evidence/ev-iss-l09-r1.jpg",
     title: "Overhead junction box & cable splice completion photo",
     capturedAt: "2025-07-17",
     source: "Lighting & Waste Unit",
@@ -600,9 +601,14 @@ function findIssueIn(store: StoreShape, id: string): Issue | undefined {
 function evidenceFrom(store: StoreShape): Evidence[] {
   const issues = issuesFrom(store);
   const combined = [...EVIDENCE, ...SYNTHETIC_REPAIR_EVIDENCE, ...store.evidence];
-  return combined.map((item) =>
-    enrichEvidenceV2(store.evidenceOverrides[item.id] ?? item, issues)
-  );
+  return combined.map((item) => {
+    const override = store.evidenceOverrides[item.id];
+    // A stored override is a full copy saved before imageUrl existed in code;
+    // keep the shipped photo path from the seed record.
+    const current =
+      override && !override.imageUrl && item.imageUrl ? { ...override, imageUrl: item.imageUrl } : (override ?? item);
+    return enrichEvidenceV2(current, issues);
+  });
 }
 
 function findEvidenceIn(store: StoreShape, id: string): Evidence | undefined {
