@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "check:links": "node scripts/check-links.mjs",
     "reset:demo": "node scripts/reset-demo-store.mjs",
+    "test": "vitest run",
     "test:governance": "node scripts/test-governance.mjs"
   },
   "dependencies": {

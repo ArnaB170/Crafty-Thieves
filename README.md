@@ -199,6 +199,7 @@ npm run build       # production build
 npm run start       # serve the production build
 npm run lint        # ESLint (Next 16 removed `next lint`)
 npm run typecheck   # tsc --noEmit
+npm test            # Vitest unit tests (src/__tests__): stats, anomalies, analysis, geo, timeline
 npm run check:links # crawl the running app for broken internal links
 npm run reset:demo  # clear reports, status changes, notifications and photos
                     # (local temp files + Supabase from .env.local)
