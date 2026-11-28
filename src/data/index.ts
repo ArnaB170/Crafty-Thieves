@@ -122,7 +122,9 @@ export function isIssueOpen(issue: Issue): boolean {
 
 export function deriveIssuePinMetadata(
   issue: Issue,
-  evidenceMap: Map<string, Evidence>
+  evidenceMap: Map<string, Evidence>,
+  /** Date to judge deadlines against; defaults to the demo snapshot date. Used by the timeline. */
+  now?: string
 ): {
   state: MapFeature["state"];
   pinTone: AccountabilityPinTone;
@@ -130,7 +132,7 @@ export function deriveIssuePinMetadata(
   hasWarning: boolean;
   departmentId: string;
 } {
-  const sla = deriveIssueSla(issue);
+  const sla = deriveIssueSla(issue, now);
   const hasFlaggedEvidence = issue.evidenceIds.some(
     (id) => evidenceMap.get(id)?.status === "flagged"
   );

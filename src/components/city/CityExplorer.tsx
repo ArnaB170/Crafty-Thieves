@@ -34,6 +34,7 @@ import {
   X,
 } from "lucide-react";
 import CityScene from "./CityScene";
+import { endOfMonth, isShownOnMap, issueAsOf, projectStatusAt } from "@/lib/timeline";
 import type { RealDhakaTheme } from "./realDhakaStyle";
 
 const RealDhakaMap = dynamic(() => import("./RealDhakaMap"), {
@@ -278,16 +279,16 @@ export default function CityExplorer({
   const followedIssueSet = useMemo(() => new Set(followedIssueIds), [followedIssueIds]);
   const followedSectorSet = useMemo(() => new Set(followedSectorIds), [followedSectorIds]);
 
+  // Past months: rebuild each record as it stood then (status, deadline,
+  // evidence) rather than showing today's status on an earlier map.
   const timelineFeatures = useMemo(() => {
     if (!activeMonth) return features;
-    const cutoff = `${activeMonth}-31`;
+    const cutoff = endOfMonth(activeMonth);
     const list: MapFeature[] = [];
-    for (const issue of issues) {
-      if (issue.reportedAt > cutoff) continue;
-      if (issue.resolvedAt && issue.resolvedAt <= cutoff) {
-        if (issue.resolutionVerification !== "verified") continue;
-      }
-      const meta = deriveIssuePinMetadata(issue, evidenceMap);
+    for (const current of issues) {
+      const issue = issueAsOf(current, cutoff, evidenceMap);
+      if (!issue || !isShownOnMap(issue)) continue;
+      const meta = deriveIssuePinMetadata(issue, evidenceMap, cutoff);
       list.push({
         id: `issue:${issue.id}`,
         refId: issue.id,
@@ -306,9 +307,18 @@ export default function CityExplorer({
       });
     }
     for (const project of PROJECTS) {
-      if (project.startDate > cutoff) continue;
+      const status = projectStatusAt(project, cutoff);
       const existing = features.find((f) => f.id === `project:${project.id}`);
-      if (existing) list.push(existing);
+      if (!status || !existing) continue;
+      list.push({
+        ...existing,
+        state:
+          status === "completed"
+            ? "completed"
+            : status === "delayed" || status === "stalled"
+              ? "delayed"
+              : "active",
+      });
     }
     return list;
   }, [activeMonth, evidenceMap, features, issues]);
@@ -827,8 +837,11 @@ export default function CityExplorer({
                     className="h-1.5 w-32 accent-[#007AFF] sm:w-44 cursor-pointer"
                   />
 
-                  <span className="min-w-[78px] font-semibold text-[#1D1D1F] tabular-nums">
-                    {activeMonth ?? "Latest"}
+                  <span
+                    className="min-w-[78px] font-semibold text-[#1D1D1F] tabular-nums"
+                    title={activeMonth ? "Issues and projects shown with the status they had at the end of this month" : undefined}
+                  >
+                    {activeMonth ? `As of ${activeMonth}` : "Latest"}
                   </span>
 
                   {timelineStep !== null ? (
