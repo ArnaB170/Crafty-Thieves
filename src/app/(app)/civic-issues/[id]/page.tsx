@@ -124,7 +124,7 @@ export default async function IssueDetailPage({
 
       <PageHeader
         eyebrow={`${issue.code} · ${dept.shortName}`}
-        title={issue.title}
+        title={issue.original ? issue.original.title : issue.title}
         description={`${issue.location}${sector ? ` — ${sector.name}, ${sector.ward}` : ""}`}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
@@ -162,9 +162,55 @@ export default async function IssueDetailPage({
                 ) : null
               }
             />
-            <p className="mt-3 text-[14px] leading-relaxed text-[#1D1D1F]">
-              {issue.description}
-            </p>
+            {issue.original ? (
+              <div className="mt-3 flex flex-col gap-3">
+                <div lang="bn">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#86868B]">
+                    Original report · বাংলা
+                    {issue.original.namesRemoved ? " · names removed" : ""}
+                  </p>
+                  <p className="mt-1 text-[15px] leading-relaxed text-[#1D1D1F]">
+                    {issue.original.description}
+                  </p>
+                </div>
+                <div className="rounded-[14px] bg-[#F5F5F7] p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#86868B]">
+                    {issue.original.translatedBy
+                      ? `English version · translated by ${issue.original.translatedBy}, names and contact details removed`
+                      : "English version not available — translation was unavailable when this was filed"}
+                  </p>
+                  {issue.original.translatedBy ? (
+                    <>
+                      <p className="mt-1 text-[13px] font-semibold text-[#1D1D1F]">{issue.title}</p>
+                      <p className="mt-0.5 text-[13.5px] leading-relaxed text-[#1D1D1F]">
+                        {issue.description}
+                      </p>
+                    </>
+                  ) : null}
+                  {issue.original.suggestedCategory || issue.original.suggestedSeverity ? (
+                    <p className="mt-2 text-[12px] text-[#6E6E73]">
+                      AI suggestion for the reviewer (not applied):{" "}
+                      {issue.original.suggestedCategory
+                        ? `category ${CATEGORY_LABELS[issue.original.suggestedCategory]}${
+                            issue.original.suggestedCategory !== issue.category
+                              ? ` — differs from the citizen's choice (${CATEGORY_LABELS[issue.category]})`
+                              : ""
+                          }`
+                        : null}
+                      {issue.original.suggestedCategory && issue.original.suggestedSeverity ? "; " : null}
+                      {issue.original.suggestedSeverity
+                        ? `severity ${issue.original.suggestedSeverity}`
+                        : null}
+                      .
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-[14px] leading-relaxed text-[#1D1D1F]">
+                {issue.description}
+              </p>
+            )}
             <dl className="mt-4 grid grid-cols-2 gap-x-6 border-t border-black/[0.06] pt-2 sm:grid-cols-4">
               <KeyValue label="Confirmations" value={String(issue.reportCount)} />
               <KeyValue

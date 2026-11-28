@@ -355,6 +355,11 @@ export default async function CivicIssuesPage({
                         Recurring
                       </Badge>
                     ) : null}
+                    {issue.original ? (
+                      <Badge tone="info" title="Reported in Bangla">
+                        বাংলা
+                      </Badge>
+                    ) : null}
                   </div>
                   <span className="text-[12px] text-[#6E6E73] tabular-nums">
                     {issueDept.code} · {formatDate(issue.updatedAt)}
@@ -362,9 +367,15 @@ export default async function CivicIssuesPage({
                 </div>
 
                 <Link href={`/civic-issues/${issue.id}`} className="group block">
-                  <h2 className="text-[15px] font-semibold leading-snug text-[#1D1D1F] group-hover:text-[#007AFF]">
-                    {issue.title}
+                  <h2
+                    lang={issue.original ? "bn" : undefined}
+                    className="text-[15px] font-semibold leading-snug text-[#1D1D1F] group-hover:text-[#007AFF]"
+                  >
+                    {issue.original ? issue.original.title : issue.title}
                   </h2>
+                  {issue.original?.translatedBy ? (
+                    <p className="mt-0.5 text-[12.5px] text-[#6E6E73]">{issue.title}</p>
+                  ) : null}
                   <p className="mt-1 flex items-start gap-1.5 text-[12.5px] text-[#6E6E73]">
                     <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#007AFF]" />
                     <span className="min-w-0">

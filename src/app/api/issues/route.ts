@@ -1,10 +1,28 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { SECTORS } from "@/data";
 import { getCurrentUser } from "@/lib/auth-store";
 import { createIssue } from "@/lib/issue-store";
 import { canUserPerform } from "@/lib/permissions";
 import { PhotoError, parsePhoto, storePhoto } from "@/lib/photos";
-import { ISSUE_CATEGORIES, type IssueCategory, type MapPosition } from "@/types/citytrace";
+import { createAiCallRecord, recordAiCall } from "@/lib/ai-audit";
+import { detectLanguage, scrubContactDetails } from "@/lib/bangla";
+import { TRANSLATION_MODEL, translateReport } from "@/lib/report-translation";
+import {
+  ISSUE_CATEGORIES,
+  type IssueCategory,
+  type MapPosition,
+  type OriginalReport,
+} from "@/types/citytrace";
+
+/**
+ * File a citizen report.
+ *
+ * Phone numbers and email addresses are removed from the public text of every
+ * report. Reports written in Bangla are translated to English by Gemini for the
+ * internal data model (names replaced, category and severity suggested for a
+ * reviewer); the Bangla original is kept for display. Translation never blocks
+ * filing: if it is unavailable, the report is filed as written.
+ */
 
 interface Body {
   title?: unknown;
@@ -22,6 +40,7 @@ function asTrimmedString(value: unknown, max: number): string {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json(
@@ -107,16 +126,65 @@ export async function POST(request: Request) {
     }
   }
 
+  // Contact details never go into the public record, in any language.
+  const language = detectLanguage(`${title} ${description}`);
+  const scrubbedTitle = scrubContactDetails(title, language).text;
+  const scrubbedDescription = scrubContactDetails(description, language).text;
+
+  let englishTitle = scrubbedTitle;
+  let englishDescription = scrubbedDescription;
+  let original: OriginalReport | undefined;
+
+  if (language === "bn") {
+    const attempt = await translateReport({
+      title: scrubbedTitle,
+      description: scrubbedDescription,
+      category,
+    });
+    if (attempt.translation) {
+      englishTitle = attempt.translation.title;
+      englishDescription = attempt.translation.description;
+    }
+    const redacted = attempt.translation?.redactedOriginal;
+    original = {
+      language: "bn",
+      // Public display text: the name-redacted Bangla when the model provided a valid one.
+      title: redacted?.title ?? scrubbedTitle,
+      description: redacted?.description ?? scrubbedDescription,
+      translatedBy: attempt.translation ? TRANSLATION_MODEL : null,
+      ...(redacted ? { namesRemoved: true } : {}),
+      ...(attempt.translation?.suggestedCategory
+        ? { suggestedCategory: attempt.translation.suggestedCategory }
+        : {}),
+      ...(attempt.translation?.suggestedSeverity
+        ? { suggestedSeverity: attempt.translation.suggestedSeverity }
+        : {}),
+    };
+    const record = createAiCallRecord(
+      {
+        route: "/api/issues",
+        engine: attempt.outcome === "model" ? "gemini" : "rules-engine",
+        model: attempt.outcome === "rules_no_key" ? "No translation (model not configured)" : TRANSLATION_MODEL,
+        outcome: attempt.outcome,
+        language: "bn",
+        ...(attempt.tokens ? { tokens: attempt.tokens } : {}),
+      },
+      startedAt
+    );
+    after(() => recordAiCall(record));
+  }
+
   const issue = await createIssue(
     {
-      title,
+      title: englishTitle,
       category,
-      description,
+      description: englishDescription,
       location,
       sectorId,
       ...(locationKey ? { locationKey } : {}),
       ...(coordinates ? { coordinates } : {}),
       photoDataUrl,
+      ...(original ? { original } : {}),
     },
     user
   );

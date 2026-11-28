@@ -87,6 +87,13 @@ The AI Investigation page shows, for every report, how it was produced and check
   discrepancy (line items vs. total, quantity × rate, budget headroom, dates, project match) is
   computed by fixed rules in `src/lib/document-audit.ts`. Documents are never stored. Try the
   fictional sample at `public/samples/citytrace-sample-invoice.pdf` — it works offline too.
+- **Bangla (বাংলা).** The report form has an English / বাংলা toggle. Reports written in Bangla are
+  translated to English by Gemini for the internal record, with personal names replaced, while the
+  Bangla original (names removed where the model could do so reliably) is what the public sees.
+  Gemini's suggested category and severity are stored for a reviewer and never applied
+  automatically; translation never blocks filing. Phone numbers and emails are removed from every
+  report. Ask answers in the language of the question; offline, Bangla questions are mapped onto
+  the rules engine's keywords (`src/lib/bangla.ts`).
 - **Transparency log.** Every AI request is recorded — engine, model, outcome, latency, token
   counts, citation check — and shown in the panel (`GET /api/ai-log`). Questions, answers and
   identities are never logged.

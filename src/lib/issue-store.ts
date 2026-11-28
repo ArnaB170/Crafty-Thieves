@@ -10,6 +10,7 @@ import type {
   IssueStatus,
   IssueVote,
   MapPosition,
+  OriginalReport,
   PublicUser,
   RecurrenceRequest,
   RepairAttempt,
@@ -880,6 +881,8 @@ export interface CreateIssueInput {
   locationKey?: string;
   coordinates?: MapPosition;
   photoDataUrl?: string;
+  /** Original-language text, when the citizen did not write in English. */
+  original?: OriginalReport;
 }
 
 export async function createIssue(input: CreateIssueInput, author: PublicUser): Promise<Issue> {
@@ -999,6 +1002,7 @@ export async function createIssue(input: CreateIssueInput, author: PublicUser): 
       ],
       history: [baseEvent],
       accountabilityTimeline: timeline,
+      ...(input.original ? { original: input.original } : {}),
     };
 
     store.created.push(issue);

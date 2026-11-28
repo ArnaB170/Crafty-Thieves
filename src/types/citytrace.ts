@@ -326,6 +326,25 @@ export interface Issue {
   resolutionVerification?: "verified" | "legacy_unverified";
   recurrenceRequests?: RecurrenceRequest[];
   accountabilityTimeline?: AccountabilityEvent[];
+  /**
+   * Set when the citizen wrote the report in a language other than English.
+   * `title` and `description` above then hold the English version used
+   * internally; this keeps the original for display.
+   */
+  original?: OriginalReport;
+}
+
+export interface OriginalReport {
+  language: "bn";
+  title: string;
+  description: string;
+  /** Model that produced the English version, or null if it is the text as written (no translation was available). */
+  translatedBy: string | null;
+  /** True when personal names in this Bangla text were replaced with [নাম] by the model. */
+  namesRemoved?: boolean;
+  /** AI suggestions for a human reviewer — never applied automatically. */
+  suggestedCategory?: IssueCategory;
+  suggestedSeverity?: Severity;
 }
 
 /* ------------------------------------------------------------------ */
@@ -549,7 +568,7 @@ export interface EvidenceCitation {
 
 /* AI transparency log (see src/lib/ai-audit.ts) */
 
-export type AiRoute = "/api/investigate" | "/api/ask" | "/api/ingest-document";
+export type AiRoute = "/api/investigate" | "/api/ask" | "/api/ingest-document" | "/api/issues";
 
 export type AiOutcome =
   /** The model answered and its output was used. */
@@ -584,6 +603,8 @@ export interface AiCallRecord {
   /** Investigations only: the project analysed (a public record id). */
   projectId?: string;
   citations?: { refsCited: number; refsRemoved: number };
+  /** Language the person wrote in (never the text itself). */
+  language?: "en" | "bn";
 }
 
 export interface InvestigationReport {

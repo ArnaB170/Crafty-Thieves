@@ -60,7 +60,7 @@ export default function CivicAsk() {
     <Panel glow className="flex flex-col gap-4 p-5">
       <PanelHeader
         title="Ask the Civic Record"
-        description="Answers are grounded strictly in the stored project and issue dataset."
+        description="Answers are grounded strictly in the stored project and issue dataset. Ask in English or বাংলা — answers come back in the language you ask in."
         icon={<MessageSquare className="h-4 w-4" />}
       />
 
@@ -76,7 +76,7 @@ export default function CivicAsk() {
           <input
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
-            placeholder="e.g. Why has the link road been repaired three times?"
+            placeholder="e.g. Why has the link road been repaired three times? / লিংক রোড কেন বারবার মেরামত হয়?"
             aria-label="Ask a civic question"
             maxLength={300}
             className="w-full bg-transparent text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] focus:outline-none"
@@ -103,6 +103,7 @@ export default function CivicAsk() {
               setQuestion(suggestion);
               void ask(suggestion);
             }}
+            lang={/[\u0980-\u09FF]/.test(suggestion) ? "bn" : undefined}
             className="rounded-full bg-[#F0F2F5] px-3 py-1 text-[12px] font-medium text-[#48484A] transition-colors hover:bg-black/[0.08] hover:text-[#1D1D1F] cursor-pointer"
           >
             {suggestion}
@@ -130,7 +131,10 @@ export default function CivicAsk() {
             className="ct-fade-up rounded-[16px] border border-black/[0.06] bg-[#F9FAFB] p-4"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <p className="text-[13.5px] font-semibold text-[#1D1D1F]">
+              <p
+                lang={entry.language === "bn" ? "bn" : undefined}
+                className="text-[13.5px] font-semibold text-[#1D1D1F]"
+              >
                 {entry.question}
               </p>
               <span
@@ -144,7 +148,17 @@ export default function CivicAsk() {
               </span>
             </div>
 
-            <p className="mt-2 text-[13.5px] leading-relaxed text-[#1D1D1F]">{entry.answer}</p>
+            {entry.notice ? (
+              <p lang="bn" className="mt-2 rounded-[10px] bg-[#FF9500]/[0.08] px-3 py-1.5 text-[12px] text-[#8A4B00]">
+                {entry.notice}
+              </p>
+            ) : null}
+            <p
+              lang={entry.language === "bn" && entry.source === "gemini" ? "bn" : undefined}
+              className="mt-2 text-[13.5px] leading-relaxed text-[#1D1D1F]"
+            >
+              {entry.answer}
+            </p>
 
             {entry.citations.length > 0 ? (
               <div className="mt-3 border-t border-black/[0.05] pt-2.5">

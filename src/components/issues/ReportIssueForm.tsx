@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { compressImageFile, ImageCompressionError } from "@/utils/compressImage";
@@ -19,8 +19,13 @@ import { SECTORS } from "@/data";
 import { canUserPerform } from "@/lib/permissions";
 import { RolePill, UserAvatar } from "@/components/ui/UserAvatar";
 import PermissionLockBanner from "@/components/governance/PermissionLockBanner";
+import type { Language } from "@/lib/bangla";
 import {
-  CATEGORY_LABELS,
+  LANGUAGE_STORAGE_KEY,
+  REPORT_FORM_STRINGS,
+  type ReportFormStrings,
+} from "@/components/issues/reportFormStrings";
+import {
   ISSUE_CATEGORIES,
   type IssueCategory,
   type MapPosition,
@@ -60,6 +65,79 @@ const CORRIDOR_PRESETS: {
   },
 ];
 
+/* Form language: remembered per browser; the server always renders English. */
+const LANGUAGE_EVENT = "citytrace:form-language";
+
+function readLanguage(): Language {
+  try {
+    return window.localStorage.getItem(LANGUAGE_STORAGE_KEY) === "bn" ? "bn" : "en";
+  } catch {
+    return "en";
+  }
+}
+
+function subscribeLanguage(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(LANGUAGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(LANGUAGE_EVENT, onChange);
+  };
+}
+
+function saveLanguage(language: Language) {
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  } catch {
+    // Storage unavailable (private mode): the choice still applies via the event below.
+  }
+  window.dispatchEvent(new Event(LANGUAGE_EVENT));
+}
+
+function LanguageToggle({
+  language,
+  strings,
+  onChange,
+  disabled,
+}: {
+  language: Language;
+  strings: ReportFormStrings;
+  onChange: (language: Language) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={strings.languageLabel}
+      className="inline-flex rounded-full border border-black/[0.08] bg-[#F5F5F7] p-0.5"
+    >
+      {(
+        [
+          ["en", "English"],
+          ["bn", "বাংলা"],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={language === value}
+          lang={value}
+          disabled={disabled}
+          onClick={() => onChange(value)}
+          className={`rounded-full px-3.5 py-1 text-[12.5px] font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
+            language === value
+              ? "bg-white text-[#1D1D1F] shadow-xs"
+              : "text-[#6E6E73] hover:text-[#1D1D1F]"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 interface FieldErrors {
   title?: string;
   description?: string;
@@ -82,6 +160,8 @@ export default function ReportIssueForm({
 } = {}) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const language = useSyncExternalStore<Language>(subscribeLanguage, readLanguage, () => "en");
+  const t = REPORT_FORM_STRINGS[language];
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<IssueCategory>("road");
@@ -124,9 +204,9 @@ export default function ReportIssueForm({
       setErrors((previous) => ({
         ...previous,
         photo:
-          caught instanceof ImageCompressionError
+          caught instanceof ImageCompressionError && language === "en"
             ? caught.message
-            : "This photo couldn't be prepared. Try another one.",
+            : t.photoError,
       }));
     } finally {
       if (pick === photoPickRef.current) setPreparingPhoto(false);
@@ -155,21 +235,42 @@ export default function ReportIssueForm({
         }),
       });
 
-      const payload = (await response.json()) as {
+      const payload = (await response.json().catch(() => ({}))) as {
         issue?: { id: string };
         error?: string;
+        code?: string;
         fields?: FieldErrors;
       };
 
       if (!response.ok || !payload.issue) {
-        setErrors(payload.fields ?? {});
-        setFormError(payload.error ?? `Submission failed with HTTP ${response.status}.`);
+        const fields = payload.fields ?? {};
+        // In Bangla, show Bangla messages for the fields the server flagged.
+        setErrors(
+          language === "bn"
+            ? Object.fromEntries(
+                Object.keys(fields).map((key) => [key, t.fieldErrors[key as keyof FieldErrors]])
+              )
+            : fields
+        );
+        setFormError(
+          response.status === 422 && payload.fields
+            ? language === "bn"
+              ? t.validationFailed
+              : payload.error === "Validation failed."
+                ? t.validationFailed
+                : (payload.error ?? t.validationFailed)
+            : response.status === 401
+              ? t.signInRequired
+              : language === "bn"
+                ? t.submitFailed(response.status)
+                : (payload.error ?? t.submitFailed(response.status))
+        );
         return;
       }
 
       router.push(`/civic-issues/${payload.issue.id}`);
     } catch (caught) {
-      setFormError(caught instanceof Error ? caught.message : "Network error while submitting.");
+      setFormError(t.networkError);
     } finally {
       setSubmitting(false);
     }
@@ -228,7 +329,16 @@ export default function ReportIssueForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form onSubmit={submit} lang={language} className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="max-w-xl text-[12px] leading-relaxed text-[#6E6E73]">{t.languageNote}</p>
+        <LanguageToggle
+          language={language}
+          strings={t}
+          onChange={saveLanguage}
+          disabled={submitting}
+        />
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-black/[0.06] bg-[#F5F5F7] px-3.5 py-2.5">
         <div className="flex items-center gap-2.5">
           <UserAvatar
@@ -237,27 +347,27 @@ export default function ReportIssueForm({
             size="sm"
           />
           <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-            <span className="text-[#6E6E73]">Filing publicly as</span>
+            <span className="text-[#6E6E73]">{t.filingAs}</span>
             <span className="font-semibold text-[#1D1D1F]">{currentUser.name}</span>
             <RolePill role={currentUser.role} />
           </div>
         </div>
         <Link href="/profile" className="text-[12px] font-medium text-[#007AFF] hover:underline">
-          View profile
+          {t.viewProfile}
         </Link>
       </div>
       {pinnedCoordinates ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#007AFF]/20 bg-[#007AFF]/[0.07] px-3.5 py-2.5">
           <span className="inline-flex items-center gap-2 text-[12.5px] font-medium text-[#0055CC] tabular-nums">
             <MapPin className="h-3.5 w-3.5 text-[#007AFF]" />
-            Pinned from City Explorer ({pinnedCoordinates[0]}, {pinnedCoordinates[1]})
+            {t.pinnedFrom} ({pinnedCoordinates[0]}, {pinnedCoordinates[1]})
           </span>
           <button
             type="button"
             onClick={() => setPinnedCoordinates(undefined)}
             className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#6E6E73] shadow-xs hover:text-[#1D1D1F] cursor-pointer"
           >
-            <X className="h-3 w-3" /> Clear pin
+            <X className="h-3 w-3" /> {t.clearPin}
           </button>
         </div>
       ) : null}
@@ -265,7 +375,7 @@ export default function ReportIssueForm({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label htmlFor="issue-title" className="text-[12.5px] font-medium text-[#1D1D1F]">
-            Issue title *
+            {t.titleLabel}
           </label>
           <input
             id="issue-title"
@@ -273,7 +383,7 @@ export default function ReportIssueForm({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={120}
-            placeholder="e.g. Deep pothole blocking the left lane"
+            placeholder={t.titlePlaceholder}
             className={fieldClasses}
           />
           {errors.title ? (
@@ -283,7 +393,7 @@ export default function ReportIssueForm({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="issue-category" className="text-[12.5px] font-medium text-[#1D1D1F]">
-            Category *
+            {t.categoryLabel}
           </label>
           <select
             id="issue-category"
@@ -294,7 +404,7 @@ export default function ReportIssueForm({
           >
             {ISSUE_CATEGORIES.map((value) => (
               <option key={value} value={value}>
-                {CATEGORY_LABELS[value]}
+                {t.categories[value]}
               </option>
             ))}
           </select>
@@ -305,7 +415,7 @@ export default function ReportIssueForm({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="issue-sector" className="text-[12.5px] font-medium text-[#1D1D1F]">
-            Sector *
+            {t.sectorLabel}
           </label>
           <select
             id="issue-sector"
@@ -327,10 +437,10 @@ export default function ReportIssueForm({
 
         <div className="flex flex-col gap-2 sm:col-span-2">
           <label htmlFor="issue-location" className="text-[12.5px] font-medium text-[#1D1D1F]">
-            Street or landmark *
+            {t.locationLabel}
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[12px] text-[#6E6E73]">Quick select:</span>
+            <span className="text-[12px] text-[#6E6E73]">{t.quickSelect}</span>
             {CORRIDOR_PRESETS.map((preset) => {
               const active = locationKey === preset.locationKey;
               return (
@@ -362,7 +472,7 @@ export default function ReportIssueForm({
               setLocationKey(undefined);
             }}
             maxLength={200}
-            placeholder="e.g. Begum Rokeya Sarani Link Road, near the junction"
+            placeholder={t.locationPlaceholder}
             className={fieldClasses}
           />
           {errors.location ? (
@@ -372,7 +482,7 @@ export default function ReportIssueForm({
 
         <div className="flex flex-col gap-1.5 sm:col-span-2">
           <label htmlFor="issue-description" className="text-[12.5px] font-medium text-[#1D1D1F]">
-            Description *
+            {t.descriptionLabel}
           </label>
           <textarea
             id="issue-description"
@@ -381,7 +491,7 @@ export default function ReportIssueForm({
             onChange={(event) => setDescription(event.target.value)}
             rows={4}
             maxLength={2000}
-            placeholder="Describe what you observe, how long it has persisted, and who it affects."
+            placeholder={t.descriptionPlaceholder}
             className={`${fieldClasses} resize-y`}
           />
           <span className="flex items-center justify-between text-[12px] text-[#6E6E73]">
@@ -389,7 +499,7 @@ export default function ReportIssueForm({
               {errors.description ? (
                 <span className="text-[#C9241B]">{errors.description}</span>
               ) : (
-                "Be specific — this becomes part of the permanent civic record."
+                t.descriptionHint
               )}
             </span>
             <span className="tabular-nums">{description.length}/2000</span>
@@ -400,7 +510,7 @@ export default function ReportIssueForm({
       {/* Photo attachment */}
       <div className="flex flex-col gap-2">
         <span className="text-[12.5px] font-medium text-[#1D1D1F]">
-          Photograph (optional)
+          {t.photoLabel}
         </span>
 
         {photo ? (
@@ -408,13 +518,13 @@ export default function ReportIssueForm({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={photo.dataUrl}
-              alt="Attached photograph preview"
+              alt={t.photoPreviewAlt}
               className="h-20 w-32 shrink-0 rounded-xl border border-black/[0.08] object-cover"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[#1D1D1F]">{photo.name}</p>
               <p className="mt-0.5 text-[12px] text-[#6E6E73]">
-                Stored with the report as unverified citizen evidence.
+                {t.photoStoredNote}
               </p>
               <button
                 type="button"
@@ -425,7 +535,7 @@ export default function ReportIssueForm({
                 }}
                 className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#1D1D1F] shadow-sm hover:text-[#C9241B] cursor-pointer"
               >
-                <X className="h-3 w-3" /> Remove
+                <X className="h-3 w-3" /> {t.photoRemove}
               </button>
             </div>
           </div>
@@ -433,11 +543,11 @@ export default function ReportIssueForm({
           <label className="flex cursor-pointer items-center justify-center gap-2 rounded-[14px] border border-dashed border-black/[0.14] bg-[#F5F5F7]/70 px-4 py-5 text-[13px] font-medium text-[#6E6E73] transition-colors hover:border-[#007AFF]/50 hover:text-[#007AFF]">
             {preparingPhoto ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Preparing photo…
+                <Loader2 className="h-4 w-4 animate-spin" /> {t.photoPreparing}
               </>
             ) : (
               <>
-                <Camera className="h-4 w-4" /> Attach a photograph (any phone photo — resized automatically)
+                <Camera className="h-4 w-4" /> {t.photoAttach}
               </>
             )}
             <input
@@ -465,14 +575,14 @@ export default function ReportIssueForm({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.06] pt-4">
         <p className="flex items-center gap-1.5 text-[12px] text-[#6E6E73]">
           <CheckCircle2 className="h-3.5 w-3.5 text-[#34C759]" />
-          Reports are permanent — updates append rather than overwrite.
+          {t.permanentNote}
         </p>
         <div className="flex items-center gap-2.5">
           <Link
             href="/civic-issues"
             className="rounded-full border border-black/[0.08] bg-white px-4 py-2 text-[13px] font-medium text-[#1D1D1F] hover:bg-[#F5F5F7]"
           >
-            Cancel
+            {t.cancel}
           </Link>
           <button
             type="submit"
@@ -481,11 +591,11 @@ export default function ReportIssueForm({
           >
             {submitting ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Submitting…
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> {t.submitting}
               </>
             ) : (
               <>
-                <Send className="h-3.5 w-3.5" /> Submit report
+                <Send className="h-3.5 w-3.5" /> {t.submit}
               </>
             )}
           </button>

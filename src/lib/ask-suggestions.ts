@@ -9,4 +9,6 @@ export const SUGGESTED_QUESTIONS: string[] = [
   "How much money was allocated to drainage projects?",
   "Which sector has the most unresolved issues?",
   "Which projects are missing verified spending?",
+  "ক্যানেল ওয়েস্টে কোন প্রকল্পগুলোতে দেরি হচ্ছে?",
+  "লিংক রোডটি কেন বারবার মেরামত করতে হয়েছে?",
 ];

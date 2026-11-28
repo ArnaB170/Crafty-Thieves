@@ -34,6 +34,10 @@ export interface AskAnswer {
   citations: AskCitation[];
   intent: string;
   source: "rules" | "gemini";
+  /** Language the question was asked in; Gemini answers in the same language. */
+  language?: "en" | "bn";
+  /** Shown above the answer, e.g. when a Bangla question gets an English rules-engine answer. */
+  notice?: string;
 }
 
 export { SUGGESTED_QUESTIONS } from "./ask-suggestions";

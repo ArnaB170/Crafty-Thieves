@@ -39,6 +39,7 @@ const ROUTE_LABELS: Record<AiCallRecord["route"], string> = {
   "/api/investigate": "Investigation",
   "/api/ask": "Ask",
   "/api/ingest-document": "Document audit",
+  "/api/issues": "Report translation",
 };
 
 const SEVERITY_TONES: Record<AnomalyFinding["severity"], Tone> = {
@@ -347,7 +348,7 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
         <div className="border-t border-black/[0.06] px-4 pb-4 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[12.5px] text-[#6E6E73]">
-              Every AI request on CityTrace — investigations, questions and document audits — newest first.
+              Every AI request on CityTrace — investigations, questions, document audits and report translations — newest first.
             </p>
             <button
               type="button"
@@ -397,6 +398,9 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
                         </td>
                         <td className="py-2 pr-3 text-[#1D1D1F]">
                           {ROUTE_LABELS[entry.route] ?? entry.route}
+                          {entry.language === "bn" ? (
+                            <span className="text-[#86868B]" lang="bn"> · বাংলা</span>
+                          ) : null}
                           {entry.projectId ? (
                             <span className="text-[#86868B]"> · {entry.projectId}</span>
                           ) : null}
