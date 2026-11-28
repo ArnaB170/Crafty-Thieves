@@ -7,6 +7,7 @@ import { LogIn, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NAV_ITEMS } from "@/lib/navigation";
 import { DemoBadge } from "@/components/ui/Badge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import SidebarRoleSwitcher from "@/components/layout/SidebarRoleSwitcher";
 import { USER_ROLE_LABELS, type PublicUser } from "@/types/citytrace";
 
 interface SidebarProps {
@@ -16,6 +17,8 @@ interface SidebarProps {
   onNavigate: () => void;
   onCloseMobile: () => void;
   currentUser: PublicUser | null;
+  /** Demo accounts for the role switcher; empty when demo mode is disabled. */
+  demoAccounts?: PublicUser[];
 }
 
 function BrandMark() {
@@ -41,6 +44,7 @@ export default function Sidebar({
   onNavigate,
   onCloseMobile,
   currentUser,
+  demoAccounts = [],
 }: SidebarProps) {
   const pathname = usePathname();
   const [hovered, setHovered] = useState(false);
@@ -199,7 +203,7 @@ export default function Sidebar({
         </ul>
       </nav>
 
-      {/* Footer: Demo badge, profile & collapse control */}
+      {/* Footer: data disclosure, demo role switcher, profile & collapse control */}
       <div className="relative z-10 flex shrink-0 flex-col border-t border-white/55 p-3 shadow-[0_-1px_0_rgba(15,23,42,0.05)]">
         <div
           className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${
@@ -208,8 +212,9 @@ export default function Sidebar({
         >
           <div className="overflow-hidden">
             <div className="px-1 pb-2.5 whitespace-nowrap">
-              <DemoBadge label="Demo mode · simulated" />
+              <DemoBadge label="Simulated demo data" />
             </div>
+            <SidebarRoleSwitcher currentUser={currentUser} demoAccounts={demoAccounts} />
           </div>
         </div>
 

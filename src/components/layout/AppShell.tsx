@@ -91,6 +91,7 @@ export default function AppShell({
         onNavigate={closeMobile}
         onCloseMobile={closeMobile}
         currentUser={currentUser}
+        demoAccounts={demoAccounts}
       />
 
       <div
