@@ -336,7 +336,8 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
         <span className="flex items-center gap-2 text-[12px] text-[#6E6E73]">
           {current ? (
             <span className="hidden sm:inline">
-              This report: {current.engine === "gemini" ? current.model : "rules engine"} ·{" "}
+              This report: {current.engine === "gemini" ? current.model : "rules engine"}
+              {current.usedFallback && current.engine === "gemini" ? " (backup model)" : ""} ·{" "}
               {current.latencyMs.toLocaleString()} ms
             </span>
           ) : null}
@@ -407,9 +408,21 @@ function TransparencyLog({ current }: { current?: AiCallRecord }) {
                         </td>
                         <td className="py-2 pr-3">
                           <div className="text-[#1D1D1F]">{entry.model}</div>
-                          <Badge tone={outcome.tone} className="mt-1">
-                            {outcome.label}
-                          </Badge>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <Badge tone={outcome.tone}>{outcome.label}</Badge>
+                            {entry.usedFallback ? (
+                              <Badge tone={entry.outcome === "model" ? "info" : "warn"}>
+                                {entry.outcome === "model"
+                                  ? "Answered by backup model"
+                                  : "Backup model also tried"}
+                              </Badge>
+                            ) : null}
+                          </div>
+                          {entry.attempts && entry.attempts > 1 ? (
+                            <div className="mt-0.5 text-[11px] text-[#86868B]">
+                              {entry.attempts} attempts
+                            </div>
+                          ) : null}
                         </td>
                         <td className="py-2 pr-3 whitespace-nowrap tabular-nums text-[#48484A]">
                           {tokenSummary(entry)}

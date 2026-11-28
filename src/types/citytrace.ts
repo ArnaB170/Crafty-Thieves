@@ -605,6 +605,10 @@ export interface AiCallRecord {
   citations?: { refsCited: number; refsRemoved: number };
   /** Language the person wrote in (never the text itself). */
   language?: "en" | "bn";
+  /** Requests sent to Gemini for this call, including retries (0 when no model was called). */
+  attempts?: number;
+  /** True when the main model was busy and the backup model was tried. */
+  usedFallback?: boolean;
 }
 
 export interface InvestigationReport {

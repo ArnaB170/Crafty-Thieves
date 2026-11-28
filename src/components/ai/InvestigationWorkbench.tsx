@@ -417,7 +417,7 @@ export default function InvestigationWorkbench({
                   }`}
                 >
                   {report.source === "gemini"
-                    ? `Gemini live · ${report.model}`
+                    ? `Gemini live · ${report.model}${report.aiCall?.usedFallback ? " (backup model)" : ""}`
                     : `Rules engine · ${report.model}`}
                 </span>
 

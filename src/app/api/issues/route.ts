@@ -6,7 +6,7 @@ import { canUserPerform } from "@/lib/permissions";
 import { PhotoError, parsePhoto, storePhoto } from "@/lib/photos";
 import { createAiCallRecord, recordAiCall } from "@/lib/ai-audit";
 import { detectLanguage, scrubContactDetails } from "@/lib/bangla";
-import { TRANSLATION_MODEL, translateReport } from "@/lib/report-translation";
+import { translateReport } from "@/lib/report-translation";
 import {
   ISSUE_CATEGORIES,
   type IssueCategory,
@@ -38,6 +38,9 @@ interface Body {
 function asTrimmedString(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
+
+/** Bangla translation retries and the backup model can take longer than the default. */
+export const maxDuration = 30;
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
@@ -151,7 +154,7 @@ export async function POST(request: Request) {
       // Public display text: the name-redacted Bangla when the model provided a valid one.
       title: redacted?.title ?? scrubbedTitle,
       description: redacted?.description ?? scrubbedDescription,
-      translatedBy: attempt.translation ? TRANSLATION_MODEL : null,
+      translatedBy: attempt.translation ? (attempt.model ?? null) : null,
       ...(redacted ? { namesRemoved: true } : {}),
       ...(attempt.translation?.suggestedCategory
         ? { suggestedCategory: attempt.translation.suggestedCategory }
@@ -164,9 +167,14 @@ export async function POST(request: Request) {
       {
         route: "/api/issues",
         engine: attempt.outcome === "model" ? "gemini" : "rules-engine",
-        model: attempt.outcome === "rules_no_key" ? "No translation (model not configured)" : TRANSLATION_MODEL,
+        model:
+          attempt.outcome === "rules_no_key"
+            ? "No translation (model not configured)"
+            : (attempt.model ?? "Gemini (unavailable)"),
         outcome: attempt.outcome,
         language: "bn",
+        attempts: attempt.attempts,
+        ...(attempt.usedFallback ? { usedFallback: true } : {}),
         ...(attempt.tokens ? { tokens: attempt.tokens } : {}),
       },
       startedAt

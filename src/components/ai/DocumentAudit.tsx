@@ -94,7 +94,7 @@ function Result({ result }: { result: DocumentAuditResponse }) {
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={result.source === "gemini" ? "info" : "neutral"}>
           {result.source === "gemini"
-            ? `Read by ${result.model}`
+            ? `Read by ${result.model}${result.usedFallback ? " (backup model)" : ""}`
             : "Pre-extracted sample · no AI model configured"}
         </Badge>
         <span className="text-[12px] text-[#6E6E73]">

@@ -1,5 +1,4 @@
 import { NextResponse, after } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import {
   analyzeProject,
   buildPromptContext,
@@ -8,6 +7,7 @@ import {
 } from "@/lib/analysis";
 import { listAllEvidence, listIssues } from "@/lib/issue-store";
 import { createAiCallRecord, readTokenUsage, recordAiCall } from "@/lib/ai-audit";
+import { GeminiCallError, callGemini, geminiApiKey, type GeminiInteraction } from "@/lib/gemini";
 import type { AiCallRecord, InvestigationReport } from "@/types/citytrace";
 
 /**
@@ -31,7 +31,9 @@ import type { AiCallRecord, InvestigationReport } from "@/types/citytrace";
  * outcome, latency, token counts, citation check) after the response is sent.
  */
 
-const GEMINI_MODEL = "gemini-4-hydrogen";
+/** Gemini retries and the backup model need more than the default function time. */
+export const maxDuration = 60;
+const GEMINI_BUDGET_MS = 50_000;
 
 const INVESTIGATION_SCHEMA = {
   type: "object",
@@ -108,7 +110,8 @@ export async function POST(request: Request) {
   /** Sends the report with its transparency-log entry, saving the entry after the response. */
   const respond = (
     report: InvestigationReport,
-    fields: Pick<AiCallRecord, "outcome"> & Partial<Pick<AiCallRecord, "tokens" | "citations">>
+    fields: Pick<AiCallRecord, "outcome"> &
+      Partial<Pick<AiCallRecord, "tokens" | "citations" | "attempts" | "usedFallback">>
   ) => {
     const record = createAiCallRecord(
       {
@@ -124,37 +127,46 @@ export async function POST(request: Request) {
     return NextResponse.json({ ...report, aiCall: record });
   };
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = geminiApiKey();
   if (!apiKey) {
-    return respond(baseline, { outcome: "rules_no_key" });
+    return respond(baseline, { outcome: "rules_no_key", attempts: 0 });
   }
 
   const context = buildPromptContext(projectId, issues, allEvidence);
   if (!context) {
-    return respond(baseline, { outcome: "rules_no_key" });
+    return respond(baseline, { outcome: "rules_no_key", attempts: 0 });
   }
 
-  let interaction: Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
+  let interaction: GeminiInteraction;
+  let modelUsed: string;
+  let attempts: number;
+  let usedFallback: boolean;
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      system_instruction: SYSTEM_INSTRUCTION,
-      input: `Analyse this simulated Dhaka civic infrastructure record and return the structured investigation JSON.\n\n${JSON.stringify(
-        context,
-        null,
-        2
-      )}`,
-      store: false,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: INVESTIGATION_SCHEMA,
+    ({ interaction, modelUsed, attempts, usedFallback } = await callGemini(
+      {
+        system_instruction: SYSTEM_INSTRUCTION,
+        input: `Analyse this simulated Dhaka civic infrastructure record and return the structured investigation JSON.\n\n${JSON.stringify(
+          context,
+          null,
+          2
+        )}`,
+        store: false,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: INVESTIGATION_SCHEMA,
+        },
       },
-    });
+      { timeoutMs: GEMINI_BUDGET_MS, apiKey }
+    ));
   } catch (error) {
     console.warn("Gemini investigation unavailable, serving rules-engine report:", error);
-    return respond(baseline, { outcome: "rules_model_error" });
+    return respond(baseline, {
+      outcome: "rules_model_error",
+      ...(error instanceof GeminiCallError
+        ? { attempts: error.attempts, usedFallback: error.usedFallback }
+        : {}),
+    });
   }
 
   const tokens = readTokenUsage(interaction);
@@ -175,7 +187,7 @@ export async function POST(request: Request) {
     !parsed.executiveSummary ||
     !Array.isArray(parsed.evidenceCitations)
   ) {
-    return respond(baseline, { outcome: "rules_invalid_output", tokens });
+    return respond(baseline, { outcome: "rules_invalid_output", tokens, attempts, usedFallback });
   }
 
   // Keep only record ids that were in the context Gemini was shown.
@@ -197,7 +209,7 @@ export async function POST(request: Request) {
   const report: InvestigationReport = {
     caseId: projectId,
     source: "gemini",
-    model: GEMINI_MODEL,
+    model: modelUsed,
     generatedAt: new Date().toISOString(),
     headline: parsed.headline,
     // Deterministic, from the stored record — never from the model.
@@ -233,5 +245,7 @@ export async function POST(request: Request) {
     outcome: "model",
     tokens,
     citations: { refsCited: check.refsCited, refsRemoved: check.refsRemoved },
+    attempts,
+    usedFallback,
   });
 }

@@ -1,8 +1,14 @@
 import crypto from "node:crypto";
 import { NextResponse, after } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import { PROJECTS } from "@/data";
 import { createAiCallRecord, readTokenUsage, recordAiCall } from "@/lib/ai-audit";
+import {
+  GeminiCallError,
+  callGemini,
+  geminiApiKey,
+  geminiModels,
+  type GeminiInteraction,
+} from "@/lib/gemini";
 import {
   MAX_DOCUMENT_BYTES,
   SAMPLE_DOCUMENT_SHA256,
@@ -33,11 +39,12 @@ import type { AiCallRecord } from "@/types/citytrace";
  * recorded in the AI transparency log (no document content).
  */
 
-const GEMINI_MODEL = "gemini-4-hydrogen";
 const FIXTURE_MODEL = "CITYTRACE sample fixture";
 
 /** Reading a multi-page PDF can take longer than an ordinary request. */
 export const maxDuration = 60;
+/** Total time for Gemini, including retries and the backup model. */
+const GEMINI_BUDGET_MS = 50_000;
 
 type DocumentType = DocumentAuditResponse["fileType"];
 
@@ -139,7 +146,8 @@ export async function POST(request: Request) {
   const respond = (
     extraction: DocumentExtraction,
     source: DocumentAuditResponse["source"],
-    fields: Pick<AiCallRecord, "outcome" | "engine" | "model"> & Partial<Pick<AiCallRecord, "tokens">>
+    fields: Pick<AiCallRecord, "outcome" | "engine" | "model"> &
+      Partial<Pick<AiCallRecord, "tokens" | "attempts" | "usedFallback">>
   ) => {
     const reconciliation = reconcileDocument(extraction, selectedProjectId);
     const record = createAiCallRecord(
@@ -154,6 +162,7 @@ export async function POST(request: Request) {
     const body: DocumentAuditResponse = {
       source,
       model: fields.model,
+      ...(fields.usedFallback ? { usedFallback: true } : {}),
       fileName,
       fileType,
       extraction,
@@ -167,14 +176,15 @@ export async function POST(request: Request) {
   const failLogged = (
     status: number,
     error: string,
-    fields: Pick<AiCallRecord, "outcome" | "engine" | "model"> & Partial<Pick<AiCallRecord, "tokens">>
+    fields: Pick<AiCallRecord, "outcome" | "engine" | "model"> &
+      Partial<Pick<AiCallRecord, "tokens" | "attempts" | "usedFallback">>
   ) => {
     const record = createAiCallRecord({ route: "/api/ingest-document", ...fields }, startedAt);
     after(() => recordAiCall(record));
     return fail(status, error);
   };
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = geminiApiKey();
   if (!apiKey) {
     const isSample =
       crypto.createHash("sha256").update(bytes).digest("hex") === SAMPLE_DOCUMENT_SHA256;
@@ -183,44 +193,59 @@ export async function POST(request: Request) {
         outcome: "sample_fixture",
         engine: "rules-engine",
         model: FIXTURE_MODEL,
+        attempts: 0,
       });
     }
     return failLogged(
       503,
       "Reading documents needs the Gemini API key, which isn’t configured on this server. The bundled sample still works offline.",
-      { outcome: "rules_no_key", engine: "rules-engine", model: FIXTURE_MODEL }
+      { outcome: "rules_no_key", engine: "rules-engine", model: FIXTURE_MODEL, attempts: 0 }
     );
   }
 
-  let interaction: Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
+  let interaction: GeminiInteraction;
+  let modelUsed: string;
+  let attempts: number;
+  let usedFallback: boolean;
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      system_instruction: SYSTEM_INSTRUCTION,
-      input: [
-        {
+    ({ interaction, modelUsed, attempts, usedFallback } = await callGemini(
+      {
+        system_instruction: SYSTEM_INSTRUCTION,
+        input: [
+          {
+            type: "text",
+            text: "Transcribe this document into the JSON schema. Omit any field that is not printed.",
+          },
+          fileType === "application/pdf"
+            ? { type: "document", data: bytes.toString("base64"), mime_type: fileType }
+            : { type: "image", data: bytes.toString("base64"), mime_type: fileType },
+        ],
+        store: false,
+        response_format: {
           type: "text",
-          text: "Transcribe this document into the JSON schema. Omit any field that is not printed.",
+          mime_type: "application/json",
+          schema: EXTRACTION_SCHEMA,
         },
-        fileType === "application/pdf"
-          ? { type: "document", data: bytes.toString("base64"), mime_type: fileType }
-          : { type: "image", data: bytes.toString("base64"), mime_type: fileType },
-      ],
-      store: false,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: EXTRACTION_SCHEMA,
       },
-    });
+      { timeoutMs: GEMINI_BUDGET_MS, apiKey }
+    ));
   } catch (error) {
     console.warn("Gemini document reading unavailable:", error);
-    return failLogged(502, "The document reader is unavailable right now. Please try again in a moment.", {
-      outcome: "rules_model_error",
-      engine: "rules-engine",
-      model: GEMINI_MODEL,
-    });
+    const busy = error instanceof GeminiCallError && error.kind === "busy";
+    return failLogged(
+      busy ? 503 : 502,
+      busy
+        ? "The AI document reader is very busy right now. Please try again in a minute."
+        : "The document reader is unavailable right now. Please try again in a moment.",
+      {
+        outcome: "rules_model_error",
+        engine: "rules-engine",
+        model: error instanceof GeminiCallError ? error.lastModel : geminiModels().primary,
+        ...(error instanceof GeminiCallError
+          ? { attempts: error.attempts, usedFallback: error.usedFallback }
+          : {}),
+      }
+    );
   }
 
   const tokens = readTokenUsage(interaction);
@@ -234,14 +259,16 @@ export async function POST(request: Request) {
     return failLogged(
       422,
       "No invoice, bill or inspection figures could be read from this document. Try a clearer scan or photo.",
-      { outcome: "rules_invalid_output", engine: "gemini", model: GEMINI_MODEL, tokens }
+      { outcome: "rules_invalid_output", engine: "gemini", model: modelUsed, tokens, attempts, usedFallback }
     );
   }
 
   return respond(extraction, "gemini", {
     outcome: "model",
     engine: "gemini",
-    model: GEMINI_MODEL,
+    model: modelUsed,
     tokens,
+    attempts,
+    usedFallback,
   });
 }

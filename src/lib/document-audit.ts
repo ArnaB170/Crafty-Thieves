@@ -397,7 +397,10 @@ export const SAMPLE_EXTRACTION: DocumentExtraction = {
 export interface DocumentAuditResponse {
   /** "gemini" when the model read the document; "fixture" for the offline sample. */
   source: "gemini" | "fixture";
+  /** Model that actually read the document. */
   model: string;
+  /** True when the main model was busy and the backup model read it. */
+  usedFallback?: boolean;
   fileName: string;
   fileType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
   extraction: DocumentExtraction;

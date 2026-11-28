@@ -144,7 +144,11 @@ export default function CivicAsk() {
                     : "bg-black/[0.05] text-[#6E6E73]"
                 }`}
               >
-                {entry.source === "gemini" ? "Gemini live" : "Rules engine"}
+                {entry.source === "gemini"
+                  ? entry.usedFallback
+                    ? `Gemini · backup model${entry.model ? ` (${entry.model})` : ""}`
+                    : "Gemini live"
+                  : "Rules engine"}
               </span>
             </div>
 

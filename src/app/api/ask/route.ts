@@ -1,5 +1,4 @@
 import { NextResponse, after } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 import {
   answerQuestion,
   auditRefs,
@@ -9,6 +8,7 @@ import {
 } from "@/lib/ask";
 import { listAllEvidence, listIssues } from "@/lib/issue-store";
 import { createAiCallRecord, readTokenUsage, recordAiCall } from "@/lib/ai-audit";
+import { GeminiCallError, callGemini, geminiApiKey, type GeminiInteraction } from "@/lib/gemini";
 import type { AiCallRecord } from "@/types/citytrace";
 import { detectLanguage, normalizeBanglaQuestion } from "@/lib/bangla";
 
@@ -23,9 +23,14 @@ import { detectLanguage, normalizeBanglaQuestion } from "@/lib/bangla";
  * Every request is recorded in the public AI transparency log (engine, model,
  * outcome, latency, token counts) after the response is sent. The question
  * itself is never logged.
+ *
+ * Gemini calls go through callGemini(): brief retries, then the backup model,
+ * within a 20 s budget.
  */
 
-const GEMINI_MODEL = "gemini-4-hydrogen";
+/** Gemini retries and the backup model need more than the default function time. */
+export const maxDuration = 30;
+const GEMINI_BUDGET_MS = 20_000;
 const RULES_MODEL = "CITYTRACE Rules Engine v1";
 
 const ASK_SCHEMA = {
@@ -89,13 +94,14 @@ export async function POST(request: Request) {
   /** Sends the answer and saves its transparency-log entry after the response. */
   const respond = (
     answer: AskAnswer,
-    fields: Pick<AiCallRecord, "outcome"> & Partial<Pick<AiCallRecord, "tokens" | "citations">>
+    fields: Pick<AiCallRecord, "outcome"> &
+      Partial<Pick<AiCallRecord, "tokens" | "citations" | "attempts" | "usedFallback">>
   ) => {
     const record = createAiCallRecord(
       {
         route: "/api/ask",
         engine: answer.source === "gemini" ? "gemini" : "rules-engine",
-        model: answer.source === "gemini" ? GEMINI_MODEL : RULES_MODEL,
+        model: answer.source === "gemini" && answer.model ? answer.model : RULES_MODEL,
         language,
         ...fields,
       },
@@ -105,29 +111,38 @@ export async function POST(request: Request) {
     return NextResponse.json(answer);
   };
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = geminiApiKey();
   if (!apiKey) {
-    return respond(baseline, { outcome: "rules_no_key" });
+    return respond(baseline, { outcome: "rules_no_key", attempts: 0 });
   }
 
-  let interaction: Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
+  let interaction: GeminiInteraction;
+  let modelUsed: string;
+  let attempts: number;
+  let usedFallback: boolean;
   try {
-    const ai = new GoogleGenAI({ apiKey });
     const digest = buildAskDigest(issues, allEvidence);
-    interaction = await ai.interactions.create({
-      model: GEMINI_MODEL,
-      system_instruction: SYSTEM_INSTRUCTION,
-      input: `Question: ${question}\n\nDataset:\n${JSON.stringify(digest)}`,
-      store: false,
-      response_format: {
-        type: "text",
-        mime_type: "application/json",
-        schema: ASK_SCHEMA,
+    ({ interaction, modelUsed, attempts, usedFallback } = await callGemini(
+      {
+        system_instruction: SYSTEM_INSTRUCTION,
+        input: `Question: ${question}\n\nDataset:\n${JSON.stringify(digest)}`,
+        store: false,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: ASK_SCHEMA,
+        },
       },
-    });
+      { timeoutMs: GEMINI_BUDGET_MS, apiKey }
+    ));
   } catch (error) {
     console.warn("Gemini Q&A unavailable, serving rules-engine answer:", error);
-    return respond(baseline, { outcome: "rules_model_error" });
+    return respond(baseline, {
+      outcome: "rules_model_error",
+      ...(error instanceof GeminiCallError
+        ? { attempts: error.attempts, usedFallback: error.usedFallback }
+        : {}),
+    });
   }
 
   const tokens = readTokenUsage(interaction);
@@ -141,7 +156,7 @@ export async function POST(request: Request) {
     parsed = null;
   }
   if (!parsed || typeof parsed.answer !== "string" || parsed.answer.trim().length === 0) {
-    return respond(baseline, { outcome: "rules_invalid_output", tokens });
+    return respond(baseline, { outcome: "rules_invalid_output", tokens, attempts, usedFallback });
   }
 
   const citationAudit = auditRefs(parsed.recordRefs, issues, allEvidence);
@@ -153,11 +168,15 @@ export async function POST(request: Request) {
     intent: "gemini",
     source: "gemini",
     language,
+    model: modelUsed,
+    ...(usedFallback ? { usedFallback } : {}),
   };
 
   return respond(answer, {
     outcome: "model",
     tokens,
     citations: citationAudit,
+    attempts,
+    usedFallback,
   });
 }

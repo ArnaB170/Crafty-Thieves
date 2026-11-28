@@ -1,5 +1,10 @@
-import { GoogleGenAI } from "@google/genai";
 import { readTokenUsage } from "./ai-audit";
+import {
+  GeminiCallError,
+  callGemini,
+  geminiApiKey,
+  type GeminiInteraction,
+} from "./gemini";
 import {
   ISSUE_CATEGORIES,
   type AiOutcome,
@@ -21,7 +26,7 @@ import {
  * returns no translation and the report is filed with the text as written.
  */
 
-export const TRANSLATION_MODEL = "gemini-4-hydrogen";
+/** Total time for translation, including retries and the backup model. */
 const TIMEOUT_MS = 12_000;
 const SEVERITIES: Severity[] = ["critical", "high", "moderate", "low"];
 
@@ -38,6 +43,10 @@ export interface TranslationAttempt {
   translation: ReportTranslation | null;
   outcome: AiOutcome;
   tokens?: AiTokenUsage;
+  /** Model that answered (or was last tried). */
+  model?: string;
+  attempts: number;
+  usedFallback: boolean;
 }
 
 const SCHEMA = {
@@ -71,46 +80,39 @@ function clean(value: unknown, max: number): string | null {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Timed out after ${ms} ms`)), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      }
-    );
-  });
-}
-
 export async function translateReport(input: {
   title: string;
   description: string;
   category: IssueCategory;
 }): Promise<TranslationAttempt> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) return { translation: null, outcome: "rules_no_key" };
+  const apiKey = geminiApiKey();
+  if (!apiKey) return { translation: null, outcome: "rules_no_key", attempts: 0, usedFallback: false };
 
-  let interaction: Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
+  let interaction: GeminiInteraction;
+  let model: string;
+  let attempts: number;
+  let usedFallback: boolean;
   try {
-    const ai = new GoogleGenAI({ apiKey });
-    interaction = await withTimeout(
-      ai.interactions.create({
-        model: TRANSLATION_MODEL,
+    const result = await callGemini(
+      {
         system_instruction: SYSTEM_INSTRUCTION,
         input: `Citizen-selected category: ${input.category}\n\nTitle (Bangla):\n${input.title}\n\nDescription (Bangla):\n${input.description}`,
         store: false,
         response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
-      }),
-      TIMEOUT_MS
+      },
+      { timeoutMs: TIMEOUT_MS, apiKey }
     );
+    ({ interaction, attempts, usedFallback } = result);
+    model = result.modelUsed;
   } catch (error) {
     console.warn("Report translation unavailable; filing the report as written:", error);
-    return { translation: null, outcome: "rules_model_error" };
+    return {
+      translation: null,
+      outcome: "rules_model_error",
+      ...(error instanceof GeminiCallError
+        ? { model: error.lastModel, attempts: error.attempts, usedFallback: error.usedFallback }
+        : { attempts: 0, usedFallback: false }),
+    };
   }
 
   const tokens = readTokenUsage(interaction);
@@ -134,7 +136,7 @@ export async function translateReport(input: {
     description.length < 10 ||
     bengaliShare(title + description) > 0.2
   ) {
-    return { translation: null, outcome: "rules_invalid_output", tokens };
+    return { translation: null, outcome: "rules_invalid_output", tokens, model, attempts, usedFallback };
   }
 
   // Accept the redacted Bangla only if it is still Bangla and about as long as
@@ -166,5 +168,8 @@ export async function translateReport(input: {
     },
     outcome: "model",
     tokens,
+    model,
+    attempts,
+    usedFallback,
   };
 }

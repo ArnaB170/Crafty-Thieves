@@ -26,6 +26,19 @@ cp .env.example .env.local
 Without a key the product is fully functional: the AI layer falls back to the
 deterministic rules engine, and the UI labels which engine produced each answer.
 
+### Gemini models and the backup model
+
+All AI calls go through `src/lib/gemini.ts`. If the main model is busy (HTTP 503/429, "high demand"),
+CityTrace retries up to twice (about 1 s, then 2 s), then asks a backup model with the same API key,
+and only then falls back to the rules engine. Bad requests and bad keys are not retried. The model
+that actually answered, the number of attempts and whether the backup was used are shown in the
+AI transparency log.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `GEMINI_MODEL` | `gemini-4-hydrogen` | Main model |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.8-flash` | Backup model; `none` disables it |
+
 ### Persistence (required for any hosted deployment)
 
 Citizen reports, status changes, evidence, watchlists and notifications are kept

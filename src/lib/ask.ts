@@ -38,6 +38,10 @@ export interface AskAnswer {
   language?: "en" | "bn";
   /** Shown above the answer, e.g. when a Bangla question gets an English rules-engine answer. */
   notice?: string;
+  /** Gemini model that actually answered (Gemini answers only). */
+  model?: string;
+  /** True when the main model was busy and the backup model answered. */
+  usedFallback?: boolean;
 }
 
 export { SUGGESTED_QUESTIONS } from "./ask-suggestions";
