@@ -37,6 +37,8 @@ export interface RealDhakaMapProps {
   pitchMode: "3d" | "flat";
   mapTheme: RealDhakaTheme;
   reportPinMode?: boolean;
+  /** Show the issue-density heatmap (the same toggle as the 3D twin's Heatmap mode). */
+  heatmap?: boolean;
   onPickReportLocation?: (picked: {
     sectorId: string;
     coordinates: MapPosition;
@@ -96,6 +98,53 @@ function buildGeoJson(features: MapFeature[]): FeatureCollectionGeoJson {
   };
 }
 
+/** Heat weight per issue: by severity; resolved issues still count, but much less. */
+const SEVERITY_HEAT: Record<MapFeature["severity"], number> = {
+  critical: 1,
+  high: 0.75,
+  moderate: 0.5,
+  low: 0.3,
+};
+
+export function buildHeatGeoJson(features: MapFeature[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: features
+      .filter((f) => f.kind === "issue")
+      .map((f) => ({
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: toLngLat(f.sectorId, f.coordinates) },
+        properties: {
+          weight:
+            SEVERITY_HEAT[f.severity] * (f.issueStatus === "resolved" ? 0.25 : 1),
+        },
+      })),
+  };
+}
+
+/** Matches the 3D twin's heat zones: amber at the edge, red where issues cluster. */
+const HEAT_LAYER_PAINT = {
+  "heatmap-weight": ["get", "weight"],
+  "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 10, 0.9, 13, 1.6, 16, 2.6],
+  "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 10, 16, 12, 28, 14, 46, 16, 70],
+  "heatmap-color": [
+    "interpolate",
+    ["linear"],
+    ["heatmap-density"],
+    0,
+    "rgba(255,149,0,0)",
+    0.2,
+    "rgba(255,204,0,0.45)",
+    0.45,
+    "rgba(255,149,0,0.65)",
+    0.7,
+    "rgba(255,95,40,0.78)",
+    1,
+    "rgba(255,59,48,0.88)",
+  ],
+  "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0.85, 16, 0.55],
+};
+
 function buildLabelOpacity(selectedId: string | null) {
   const sel = selectedId ?? "";
   return [
@@ -137,6 +186,7 @@ export default function RealDhakaMap({
   pitchMode,
   mapTheme,
   reportPinMode = false,
+  heatmap = false,
   onPickReportLocation,
 }: RealDhakaMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -153,6 +203,7 @@ export default function RealDhakaMap({
     mapTheme,
     reportPinMode,
     onPickReportLocation,
+    heatmap,
   });
   useEffect(() => {
     latestRef.current = {
@@ -163,6 +214,7 @@ export default function RealDhakaMap({
       mapTheme,
       reportPinMode,
       onPickReportLocation,
+      heatmap,
     };
   });
 
@@ -216,6 +268,28 @@ export default function RealDhakaMap({
           promoteId: "id",
           data: buildGeoJson(latestRef.current.features),
         } as unknown as SourceSpec);
+      }
+
+      if (!map.getSource("ct-heat")) {
+        map.addSource("ct-heat", {
+          type: "geojson",
+          data: buildHeatGeoJson(latestRef.current.features),
+        } as unknown as SourceSpec);
+      }
+
+      // Under the pins, above the 3D buildings.
+      if (!map.getLayer("ct-issue-heat")) {
+        map.addLayer(
+          {
+            id: "ct-issue-heat",
+            type: "heatmap",
+            source: "ct-heat",
+            maxzoom: 18,
+            layout: { visibility: latestRef.current.heatmap ? "visible" : "none" },
+            paint: HEAT_LAYER_PAINT,
+          } as unknown as LayerSpec,
+          firstSymbolId
+        );
       }
 
       if (!map.getLayer("ct-feature-halo")) {
@@ -403,7 +477,16 @@ export default function RealDhakaMap({
     (
       map.getSource("ct-features") as { setData(data: unknown): void } | undefined
     )?.setData(buildGeoJson(features));
+    (
+      map.getSource("ct-heat") as { setData(data: unknown): void } | undefined
+    )?.setData(buildHeatGeoJson(features));
   }, [features, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !map.getLayer("ct-issue-heat")) return;
+    map.setLayoutProperty("ct-issue-heat", "visibility", heatmap ? "visible" : "none");
+  }, [heatmap, ready]);
 
   useEffect(() => {
     const map = mapRef.current;

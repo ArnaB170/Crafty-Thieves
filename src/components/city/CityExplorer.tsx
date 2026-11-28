@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Flame,
   Globe,
   Landmark,
   MapPin,
@@ -408,7 +409,9 @@ export default function CityExplorer({
     if (view === "twin" && mapId !== "metro-twin") url.searchParams.set("map", mapId);
     else url.searchParams.delete("map");
 
-    if (view === "twin" && renderMode !== "twin") url.searchParams.set("mode", renderMode);
+    // Heatmap applies to both views; X-Ray is 3D-only.
+    if (renderMode === "heatmap" || (view === "twin" && renderMode !== "twin"))
+      url.searchParams.set("mode", renderMode);
     else url.searchParams.delete("mode");
 
     if (selectedId) url.searchParams.set("feature", selectedId);
@@ -593,6 +596,7 @@ export default function CityExplorer({
             pitchMode={pitchMode}
             mapTheme={mapTheme}
             reportPinMode={reportPinMode}
+            heatmap={renderMode === "heatmap"}
             onPickReportLocation={handlePickReportLocation}
           />
         )}
@@ -935,6 +939,19 @@ export default function CityExplorer({
                 </div>
               ) : (
                 <>
+                  <button
+                    type="button"
+                    aria-pressed={renderMode === "heatmap"}
+                    onClick={() => setRenderMode((mode: CityRenderMode) => (mode === "heatmap" ? "twin" : "heatmap"))}
+                    title="Issue density heatmap (open issues weighted by severity)"
+                    className={`ct-glass-pill pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-all cursor-pointer active:scale-[0.98] ${
+                      renderMode === "heatmap" ? "bg-[#FF3B30] text-white shadow-sm" : "text-[#1D1D1F]"
+                    }`}
+                  >
+                    <Flame className={`h-3.5 w-3.5 ${renderMode === "heatmap" ? "text-white" : "text-[#FF3B30]"}`} />
+                    Heatmap
+                  </button>
+
                   <div
                     role="group"
                     aria-label="Map appearance"
