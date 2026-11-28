@@ -32,7 +32,10 @@ const MAX_JITTER_MS = 300;
 const MIN_ATTEMPT_MS = 1_500;
 
 type InteractionRequest = Parameters<GoogleGenAI["interactions"]["create"]>[0];
-export type GeminiInteraction = Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>;
+export type GeminiInteraction = Exclude<
+  Awaited<ReturnType<GoogleGenAI["interactions"]["create"]>>,
+  AsyncIterable<unknown>
+>;
 
 /**
  * The request fields CityTrace sends (everything except the model, which this
@@ -213,10 +216,10 @@ export async function callGemini(
       const backupWaiting = !isFallback && models.length > 1;
       const attemptMs = backupWaiting ? Math.max(MIN_ATTEMPT_MS, Math.floor(remaining / 2)) : remaining;
       try {
-        const interaction = await withTimeout(
+        const interaction = (await withTimeout(
           ai.interactions.create({ ...request, model } as unknown as InteractionRequest),
           attemptMs
-        );
+        )) as GeminiInteraction;
         return {
           interaction,
           modelUsed: reportedModel(interaction, model),
