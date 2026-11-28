@@ -82,6 +82,15 @@ const QUICK_ACTIONS: SearchResult[] = [
     href: "/ai-investigation",
     tone: "info",
   },
+  {
+    key: "action:about",
+    kind: "action",
+    code: "MISSION",
+    title: "Mission & Model",
+    subtitle: "Business model, pilot roadmap and live impact",
+    href: "/about",
+    tone: "neutral",
+  },
 ];
 
 const FEATURED_CODES = ["CT-DH-R01", "CT-ISS-003", "CT-DH-W06"] as const;

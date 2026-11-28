@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Map,
   Sparkles,
+  Target,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -15,7 +16,7 @@ export interface NavItem {
   icon: LucideIcon;
 }
 
-/** The six top-level modules of CITYTRACE. Every route resolves. */
+/** The top-level modules of CITYTRACE, plus the Mission & Model page. Every route resolves. */
 export const NAV_ITEMS: NavItem[] = [
   {
     href: "/",
@@ -52,6 +53,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: "AI Investigation",
     description: "Evidence-linked civic findings",
     icon: Sparkles,
+  },
+  {
+    href: "/about",
+    label: "Mission & Model",
+    description: "Business model, roadmap and live impact",
+    icon: Target,
   },
 ];
 
