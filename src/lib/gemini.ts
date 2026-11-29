@@ -168,19 +168,53 @@ function reportedModel(interaction: GeminiInteraction, requested: string): strin
   return typeof model === "string" && model.trim() ? model.trim().replace(/^models\//, "") : requested;
 }
 
+/** True when `input` carries non-text content blocks (`image`, `document`, etc.), which `@google/genai` rejects on `v1`. */
+export function hasNonTextInput(input: GeminiRequest["input"]): boolean {
+  return (
+    Array.isArray(input) &&
+    input.some((part) => typeof part?.type === "string" && part.type !== "text")
+  );
+}
+
+/** Extracts the required preview API version when `v1` or `v1beta` says a field is only available in `v1beta`/`v1alpha`. */
+export function suggestedApiVersion(
+  error: unknown,
+  currentVersion: string | undefined
+): "v1beta" | "v1alpha" | null {
+  const text = error instanceof Error ? error.message : String(error);
+  const clause = /\bavailable in\s+([^.\n]+)/i.exec(text)?.[1];
+  if (!clause) return null;
+  const available = new Set(
+    [...clause.matchAll(/\b(v1beta|v1alpha)\b/gi)].map((m) => m[1].toLowerCase())
+  );
+  for (const candidate of ["v1beta", "v1alpha"] as const) {
+    if (available.has(candidate) && candidate !== currentVersion) return candidate;
+  }
+  return null;
+}
+
 /**
  * Calls Gemini with retries and the backup model, never exceeding `timeoutMs`
  * in total. Throws GeminiCallError when no model produced an answer.
  */
 export async function callGemini(
   request: GeminiRequest,
-  options: { timeoutMs: number; apiKey?: string }
+  options: { timeoutMs: number; apiKey?: string; apiVersion?: string }
 ): Promise<GeminiCallResult> {
   const apiKey = options.apiKey ?? geminiApiKey();
   const { primary, fallback } = geminiModels();
   if (!apiKey) throw new GeminiCallError("No Gemini API key configured", "auth", 0, false, primary);
 
-  const ai = new GoogleGenAI({ apiKey });
+  const explicitApiVersion =
+    options.apiVersion ?? (process.env.GOOGLE_GENAI_API_VERSION?.trim() || undefined);
+  // SDK v3.6+ defaults Interactions API to `v1`, where `document` and `image` input blocks require `v1beta`.
+  let activeApiVersion =
+    explicitApiVersion ?? (hasNonTextInput(request.input) ? "v1beta" : undefined);
+  const getClient = (version: string | undefined) =>
+    new GoogleGenAI(version ? { apiKey, apiVersion: version } : { apiKey });
+  let ai = getClient(activeApiVersion);
+  let switchedVersion = false;
+
   const deadline = Date.now() + options.timeoutMs;
   const models = fallback ? [primary, fallback] : [primary];
   let attempts = 0;
@@ -214,12 +248,29 @@ export async function callGemini(
       if (isFallback) triedFallback = true;
       // Keep at least half of the remaining time for the backup model.
       const backupWaiting = !isFallback && models.length > 1;
-      const attemptMs = backupWaiting ? Math.max(MIN_ATTEMPT_MS, Math.floor(remaining / 2)) : remaining;
-      try {
-        const interaction = (await withTimeout(
+      const budgetFor = (ms: number) => (backupWaiting ? Math.max(MIN_ATTEMPT_MS, Math.floor(ms / 2)) : ms);
+      const sendAttempt = () =>
+        withTimeout(
           ai.interactions.create({ ...request, model } as unknown as InteractionRequest),
-          attemptMs
-        )) as GeminiInteraction;
+          budgetFor(deadline - Date.now())
+        ) as Promise<GeminiInteraction>;
+
+      try {
+        let interaction: GeminiInteraction;
+        try {
+          interaction = await sendAttempt();
+        } catch (error) {
+          const nextVersion =
+            !explicitApiVersion && !switchedVersion
+              ? suggestedApiVersion(error, activeApiVersion)
+              : null;
+          if (!nextVersion || deadline - Date.now() < MIN_ATTEMPT_MS) throw error;
+          switchedVersion = true;
+          activeApiVersion = nextVersion;
+          ai = getClient(activeApiVersion);
+          attempts += 1;
+          interaction = await sendAttempt();
+        }
         return {
           interaction,
           modelUsed: reportedModel(interaction, model),
