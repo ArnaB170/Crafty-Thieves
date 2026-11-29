@@ -196,10 +196,14 @@ export function suggestedApiVersion(
 /**
  * Calls Gemini with retries and the backup model, never exceeding `timeoutMs`
  * in total. Throws GeminiCallError when no model produced an answer.
+ *
+ * `preferFast`: try the faster backup model first and keep the main model as
+ * the second choice. For jobs that need speed more than depth — transcribing
+ * a document, summarising facts that are already computed.
  */
 export async function callGemini(
   request: GeminiRequest,
-  options: { timeoutMs: number; apiKey?: string; apiVersion?: string }
+  options: { timeoutMs: number; apiKey?: string; apiVersion?: string; preferFast?: boolean }
 ): Promise<GeminiCallResult> {
   const apiKey = options.apiKey ?? geminiApiKey();
   const { primary, fallback } = geminiModels();
@@ -216,11 +220,13 @@ export async function callGemini(
   let switchedVersion = false;
 
   const deadline = Date.now() + options.timeoutMs;
-  const models = fallback ? [primary, fallback] : [primary];
+  const models = fallback ? (options.preferFast ? [fallback, primary] : [primary, fallback]) : [primary];
+  // Share of the remaining time the first model may use while a second one waits.
+  const firstShare = options.preferFast ? 0.7 : 0.5;
   let attempts = 0;
   let lastError: unknown = null;
   let lastKind: GeminiErrorKind = "unknown";
-  let lastModel = primary;
+  let lastModel = models[0];
   let triedFallback = false;
 
   for (const [index, model] of models.entries()) {
@@ -246,9 +252,10 @@ export async function callGemini(
       attempts += 1;
       lastModel = model;
       if (isFallback) triedFallback = true;
-      // Keep at least half of the remaining time for the backup model.
+      // Keep part of the remaining time for the second model.
       const backupWaiting = !isFallback && models.length > 1;
-      const budgetFor = (ms: number) => (backupWaiting ? Math.max(MIN_ATTEMPT_MS, Math.floor(ms / 2)) : ms);
+      const budgetFor = (ms: number) =>
+        backupWaiting ? Math.max(MIN_ATTEMPT_MS, Math.floor(ms * firstShare)) : ms;
       const sendAttempt = () =>
         withTimeout(
           ai.interactions.create({ ...request, model } as unknown as InteractionRequest),

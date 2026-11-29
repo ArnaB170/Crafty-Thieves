@@ -399,8 +399,10 @@ export interface DocumentAuditResponse {
   source: "gemini" | "fixture";
   /** Model that actually read the document. */
   model: string;
-  /** True when the main model was busy and the backup model read it. */
+  /** True when the first-choice model failed and the second one read it. */
   usedFallback?: boolean;
+  /** Why the pre-transcribed sample was used instead of a model. */
+  fixtureReason?: "no_key" | "model_unavailable";
   fileName: string;
   fileType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
   extraction: DocumentExtraction;

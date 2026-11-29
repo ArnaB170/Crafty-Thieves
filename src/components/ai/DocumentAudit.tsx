@@ -95,7 +95,9 @@ function Result({ result }: { result: DocumentAuditResponse }) {
         <Badge tone={result.source === "gemini" ? "info" : "neutral"}>
           {result.source === "gemini"
             ? `Read by ${result.model}${result.usedFallback ? " (backup model)" : ""}`
-            : "Pre-extracted sample · no AI model configured"}
+            : result.fixtureReason === "model_unavailable"
+              ? "Pre-transcribed sample · AI model didn’t respond in time"
+              : "Pre-extracted sample · no AI model configured"}
         </Badge>
         <span className="text-[12px] text-[#6E6E73]">
           {result.fileName} · checked in {result.aiCall.latencyMs.toLocaleString()} ms

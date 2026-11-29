@@ -23,8 +23,10 @@ import type { AiOutcome, AiTokenUsage } from "@/types/citytrace";
  * rules engine instead. Every request is logged (no content) to the AI log.
  */
 
-export const maxDuration = 30;
-const GEMINI_BUDGET_MS = 20_000;
+// Two projects' full records make a larger prompt than other routes: give it
+// the same time as /api/investigate (20 s was too short — every attempt timed out).
+export const maxDuration = 60;
+const GEMINI_BUDGET_MS = 50_000;
 
 const SCHEMA = {
   type: "object",
@@ -165,7 +167,8 @@ export async function POST(request: Request) {
         store: false,
         response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
       },
-      { timeoutMs: GEMINI_BUDGET_MS, apiKey }
+      // The verdict and figures are already computed; writing 3 bullets needs speed, not depth.
+      { timeoutMs: GEMINI_BUDGET_MS, apiKey, preferFast: true }
     );
     ({ interaction, attempts, usedFallback } = result);
     modelUsed = result.modelUsed;

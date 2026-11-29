@@ -44,7 +44,7 @@ const FIXTURE_MODEL = "CITYTRACE sample fixture";
 /** Reading a multi-page PDF can take longer than an ordinary request. */
 export const maxDuration = 60;
 /** Total time for Gemini, including retries and the backup model. */
-const GEMINI_BUDGET_MS = 50_000;
+const GEMINI_BUDGET_MS = 55_000;
 
 type DocumentType = DocumentAuditResponse["fileType"];
 
@@ -147,7 +147,8 @@ export async function POST(request: Request) {
     extraction: DocumentExtraction,
     source: DocumentAuditResponse["source"],
     fields: Pick<AiCallRecord, "outcome" | "engine" | "model"> &
-      Partial<Pick<AiCallRecord, "tokens" | "attempts" | "usedFallback">>
+      Partial<Pick<AiCallRecord, "tokens" | "attempts" | "usedFallback">>,
+    fixtureReason?: DocumentAuditResponse["fixtureReason"]
   ) => {
     const reconciliation = reconcileDocument(extraction, selectedProjectId);
     const record = createAiCallRecord(
@@ -162,7 +163,8 @@ export async function POST(request: Request) {
     const body: DocumentAuditResponse = {
       source,
       model: fields.model,
-      ...(fields.usedFallback ? { usedFallback: true } : {}),
+      ...(fields.usedFallback && source === "gemini" ? { usedFallback: true } : {}),
+      ...(fixtureReason ? { fixtureReason } : {}),
       fileName,
       fileType,
       extraction,
@@ -189,12 +191,12 @@ export async function POST(request: Request) {
     const isSample =
       crypto.createHash("sha256").update(bytes).digest("hex") === SAMPLE_DOCUMENT_SHA256;
     if (isSample) {
-      return respond(structuredClone(SAMPLE_EXTRACTION), "fixture", {
-        outcome: "sample_fixture",
-        engine: "rules-engine",
-        model: FIXTURE_MODEL,
-        attempts: 0,
-      });
+      return respond(
+        structuredClone(SAMPLE_EXTRACTION),
+        "fixture",
+        { outcome: "sample_fixture", engine: "rules-engine", model: FIXTURE_MODEL, attempts: 0 },
+        "no_key"
+      );
     }
     return failLogged(
       503,
@@ -227,10 +229,28 @@ export async function POST(request: Request) {
           schema: EXTRACTION_SCHEMA,
         },
       },
-      { timeoutMs: GEMINI_BUDGET_MS, apiKey }
+      // Transcription only (the rules do the auditing), so the faster model goes first.
+      { timeoutMs: GEMINI_BUDGET_MS, apiKey, preferFast: true }
     ));
   } catch (error) {
     console.warn("Gemini document reading unavailable:", error);
+    // The bundled sample has a pre-transcribed copy: use it rather than fail,
+    // labelled as a fixture in the UI and the AI log, never as model output.
+    if (crypto.createHash("sha256").update(bytes).digest("hex") === SAMPLE_DOCUMENT_SHA256) {
+      return respond(
+        structuredClone(SAMPLE_EXTRACTION),
+        "fixture",
+        {
+          outcome: "sample_fixture",
+          engine: "rules-engine",
+          model: FIXTURE_MODEL,
+          ...(error instanceof GeminiCallError
+            ? { attempts: error.attempts, usedFallback: error.usedFallback }
+            : { attempts: 0 }),
+        },
+        "model_unavailable"
+      );
+    }
     const busy = error instanceof GeminiCallError && error.kind === "busy";
     return failLogged(
       busy ? 503 : 502,
