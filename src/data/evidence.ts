@@ -13,7 +13,7 @@
  * the Transparency Dashboard and AI Investigation Engine surface.
  */
 export const EVIDENCE: Evidence[] = [
-  /* ---------------- P-R01 Â· Arterial road resurfacing ---------------- */
+  /* ---------------- P-R01 · Arterial road resurfacing ---------------- */
   {
     id: "EV-PR01-01",
     kind: "photo",
@@ -60,7 +60,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "LEDGER-2025-0402",
   },
 
-  /* ---------------- P-D02 Â· Storm drainage & box culvert -------------- */
+  /* ---------------- P-D02 · Storm drainage & box culvert -------------- */
   {
     id: "EV-PD02-01",
     kind: "photo",
@@ -106,7 +106,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "QS-2025-0715",
   },
 
-  /* ---------------- P-L03 Â· Smart LED streetlight corridor ------------- */
+  /* ---------------- P-L03 · Smart LED streetlight corridor ------------- */
   {
     id: "EV-PL03-01",
     kind: "photo",
@@ -141,7 +141,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "REC-2024-1228",
   },
 
-  /* ---------------- P-W05 Â· Waste transfer station -------------------- */
+  /* ---------------- P-W05 · Waste transfer station -------------------- */
   {
     id: "EV-PW05-01",
     kind: "photo",
@@ -164,7 +164,7 @@ export const EVIDENCE: Evidence[] = [
     ref: "QS-2025-0610",
   },
 
-  /* ---------------- P-WTR06 Â· Water line rehabilitation --------------- */
+  /* ---------------- P-WTR06 · Water line rehabilitation --------------- */
   {
     id: "EV-PWTR06-01",
     kind: "document",
@@ -187,7 +187,7 @@ export const EVIDENCE: Evidence[] = [
       "Service trench opened for water main works and left unsurfaced through the monsoon.",
   },
 
-  /* ---------------- P-R07 Â· Pedestrian crossing retrofit -------------- */
+  /* ---------------- P-R07 · Pedestrian crossing retrofit -------------- */
   {
     id: "EV-PR07-01",
     kind: "photo",
@@ -209,7 +209,7 @@ export const EVIDENCE: Evidence[] = [
       "Thirty days of activation counts showing the retrofit is functioning as designed.",
   },
 
-  /* ---------------- P-D08 Â· Storm drain desilting --------------------- */
+  /* ---------------- P-D08 · Storm drain desilting --------------------- */
   {
     id: "EV-PD08-01",
     kind: "document",
@@ -231,7 +231,7 @@ export const EVIDENCE: Evidence[] = [
       "Outfall partially cleared; upstream sections still silted to within 300 mm of the crown.",
   },
 
-  /* ---------------- P-R10 Â· Intersection reconstruction --------------- */
+  /* ---------------- P-R10 · Intersection reconstruction --------------- */
   {
     id: "EV-PR10-01",
     kind: "document",
@@ -254,7 +254,7 @@ export const EVIDENCE: Evidence[] = [
       "Open excavation left unshored and unlit; works visibly suspended at the time of capture.",
   },
 
-  /* ---------------- P-S11 Â· School safety walkway --------------------- */
+  /* ---------------- P-S11 · School safety walkway --------------------- */
   {
     id: "EV-PS11-01",
     kind: "photo",

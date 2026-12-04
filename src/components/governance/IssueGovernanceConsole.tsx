@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { compressImageFile, ImageCompressionError } from "@/utils/compressImage";
 import {
@@ -66,6 +66,8 @@ export default function IssueGovernanceConsole({
   const [workOrderRef, setWorkOrderRef] = useState(issue.workOrderRef ?? "WO-2025-0722");
   const [projectId, setProjectId] = useState(issue.projectId ?? "");
   const [estimatedDate, setEstimatedDate] = useState("2025-07-30");
+  // True when the reply came from the workspace's draft helper (see ReplyDrafter).
+  const [draftLoaded, setDraftLoaded] = useState(false);
 
   // Extend Deadline toggle + form
   const [deadlineOpen, setDeadlineOpen] = useState(false);
@@ -87,6 +89,8 @@ export default function IssueGovernanceConsole({
 
   // Verifier Inspection
   const [inspectionNotes, setInspectionNotes] = useState("");
+  // True when the note came from the verifier's inspection helper.
+  const [inspectionDraftLoaded, setInspectionDraftLoaded] = useState(false);
   const [inspectionEvidenceTitle, setInspectionEvidenceTitle] = useState(
     "Independent verification site inspection"
   );
@@ -94,6 +98,47 @@ export default function IssueGovernanceConsole({
   // Citizen Recurrence Request
   const [recurrenceReason, setRecurrenceReason] = useState("");
   const [recurrenceReviewNote, setRecurrenceReviewNote] = useState("");
+
+  // A reply drafted in the official workspace arrives here pre-filled. It is
+  // never sent from there: the official reads it, edits it and presses the button.
+  useEffect(() => {
+    const key = `ct-draft-reply:${issue.id}`;
+    try {
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) return;
+      window.sessionStorage.removeItem(key);
+      const draft = JSON.parse(raw) as { text?: unknown; date?: unknown };
+      if (typeof draft.text === "string" && draft.text.trim()) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hand-off of a saved draft
+        setOfficialResponse(draft.text);
+        if (typeof draft.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(draft.date)) {
+          setEstimatedDate(draft.date);
+        }
+        setDraftLoaded(true);
+      }
+    } catch {
+      // Storage unavailable or the draft was damaged: start with an empty form.
+    }
+  }, [issue.id]);
+
+  // A note written in the verifier's inspection helper arrives here pre-filled.
+  // The decision (approve or send back) is never part of it: the verifier chooses.
+  useEffect(() => {
+    const key = `ct-draft-inspection:${issue.id}`;
+    try {
+      const raw = window.sessionStorage.getItem(key);
+      if (!raw) return;
+      window.sessionStorage.removeItem(key);
+      const draft = JSON.parse(raw) as { notes?: unknown };
+      if (typeof draft.notes === "string" && draft.notes.trim()) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hand-off of a saved draft
+        setInspectionNotes(draft.notes);
+        setInspectionDraftLoaded(true);
+      }
+    } catch {
+      // Storage unavailable or the draft was damaged: start with an empty form.
+    }
+  }, [issue.id]);
 
   const sendPatch = async (body: Record<string, unknown>, okMessage: string) => {
     setBusy(true);
@@ -291,12 +336,21 @@ export default function IssueGovernanceConsole({
                 "Official response published and repair moved to In Progress."
               );
             }}
-            className="flex flex-col gap-2.5 rounded-[14px] border border-[#007AFF]/20 bg-[#007AFF]/[0.05] p-3.5"
+            id="respond"
+            className="flex scroll-mt-24 flex-col gap-2.5 rounded-[14px] border border-[#007AFF]/20 bg-[#007AFF]/[0.05] p-3.5"
           >
             <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#0055CC]">
               <Wrench className="h-4 w-4" />
               Assign Team &amp; Publish Official Response
             </p>
+
+            {draftLoaded ? (
+              <p className="rounded-[12px] border border-[#FF9500]/25 bg-[#FF9500]/[0.08] px-3 py-2 text-[12px] leading-relaxed text-[#7A4300]">
+                <strong className="font-semibold">Draft from your workspace.</strong> Read it,
+                change anything you like, and check the repair date. Nothing is sent until you
+                press the button below.
+              </p>
+            ) : null}
 
             <label className="text-[11.5px] font-medium text-[#6E6E73]">
               Responsible department
@@ -365,7 +419,7 @@ export default function IssueGovernanceConsole({
               Official response *
               <textarea
                 required
-                rows={2}
+                rows={draftLoaded ? 8 : 2}
                 value={officialResponse}
                 onChange={(e) => setOfficialResponse(e.target.value)}
                 placeholder="Explain corrective scope, crew mobilization, and SLA plan…"
@@ -559,11 +613,21 @@ export default function IssueGovernanceConsole({
       {/* ---------------- STAGE 4: AWAITING VERIFICATION (Verifier Approve / Reject) ---------------- */}
       {issue.status === "awaiting_verification" ? (
         inspectPerm.allowed ? (
-          <div className="flex flex-col gap-3 rounded-[14px] border border-[#AF52DE]/25 bg-[#AF52DE]/[0.06] p-3.5">
+          <div
+            id="inspect"
+            className="flex scroll-mt-24 flex-col gap-3 rounded-[14px] border border-[#AF52DE]/25 bg-[#AF52DE]/[0.06] p-3.5"
+          >
             <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#7C3AED]">
               <ShieldCheck className="h-4 w-4" />
               Independent Repair Inspection
             </p>
+            {inspectionDraftLoaded ? (
+              <p className="rounded-[12px] border border-[#FF9500]/25 bg-[#FF9500]/[0.08] px-3 py-2 text-[12px] leading-relaxed text-[#7A4300]">
+                <strong className="font-semibold">Your note from the inspection helper.</strong> Read
+                it and change anything you like. Then choose Approve or Reject yourself. Nothing is
+                decided until you press a button.
+              </p>
+            ) : null}
             {latestAttempt ? (
               <div className="rounded-[10px] bg-white/85 p-2.5 text-[11.5px] text-[#48484A]">
                 <p className="font-semibold text-[#1D1D1F]">
@@ -582,7 +646,7 @@ export default function IssueGovernanceConsole({
               className={fieldCls}
             />
             <textarea
-              rows={2}
+              rows={inspectionDraftLoaded ? 9 : 2}
               value={inspectionNotes}
               onChange={(e) => setInspectionNotes(e.target.value)}
               placeholder="Mandatory field inspection observations & verification decision…"

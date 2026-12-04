@@ -38,7 +38,7 @@ import { mostRecentlyResolved } from "./reopen";
  * or in the OS temp directory when Supabase is not configured. Cleared via
  * `npm run reset:demo`.
  *
- * Server-only â€” never import this from a client component.
+ * Server-only — never import this from a client component.
  */
 
 const STORE_KEY = "issues";
@@ -89,7 +89,7 @@ const SEEDED_VOTE_NOTES: Record<string, string[]> = {
     "Water reached doorstep level along Block B after evening shower.",
     "Confirmed box culvert outfall discharge gate is still closed.",
   ],
-  "ISS-020": ["Walked underpass at 20:30 â€” corridor fixtures remain unpowered."],
+  "ISS-020": ["Walked underpass at 20:30 — corridor fixtures remain unpowered."],
 };
 
 /* ------------------------------------------------------------------ */
@@ -359,7 +359,7 @@ function enrichIssueV2(rawIssue: Issue): Issue {
   // (detected when accountabilityTimeline has not yet been recorded dynamically).
   if (!rawIssue.accountabilityTimeline) {
     if (rawIssue.id === "ISS-012") {
-      // Scenario: Active repair linked to project (Due Soon â€” 2 days left from DEMO_NOW 2025-07-22)
+      // Scenario: Active repair linked to project (Due Soon — 2 days left from DEMO_NOW 2025-07-22)
       enriched = {
         ...enriched,
         assignedTeam: "Carriageway Patching Crew B",
@@ -664,7 +664,7 @@ export async function nextIssueId(): Promise<string> {
  *
  * If another request saved in between, `updateState` reloads and runs `mutate`
  * again on the fresh copy, so `mutate` must only change `store` and push to
- * `notices` (a fresh list per attempt) â€” no other side effects.
+ * `notices` (a fresh list per attempt) — no other side effects.
  */
 async function withIssueStore<R>(
   mutate: (store: StoreShape, notices: DispatchNotificationInput[]) => R
@@ -1305,7 +1305,7 @@ export async function startOfficialRepair(
           user,
           "in_progress",
           `${dept.shortName} started repair (target ${payload.estimatedRepairDate})${
-            workOrderRef ? ` Â· ${workOrderRef}` : ""
+            workOrderRef ? ` · ${workOrderRef}` : ""
           }: ${responseText}`
         ),
       ],
@@ -1403,7 +1403,7 @@ export async function extendIssueDeadline(
       dedupeKey: `deadline_change:${updated.id}:${updated.version}`,
       category: "deadline_change",
       title: `Repair deadline revised on ${updated.code}`,
-      message: `Target moved ${prev ?? "unscheduled"} â†’ ${payload.newDate}. Reason: ${reason}`,
+      message: `Target moved ${prev ?? "unscheduled"} → ${payload.newDate}. Reason: ${reason}`,
       href: `/civic-issues/${updated.id}`,
       issueId: updated.id,
       sectorId: updated.sectorId,
@@ -1560,7 +1560,7 @@ export async function submitRepairCompletion(
   });
 }
 
-/** Awaiting Verification -> Resolved (Approved) or Reopened (Rejected) â€” Verifier only. */
+/** Awaiting Verification -> Resolved (Approved) or Reopened (Rejected) — Verifier only. */
 export async function inspectRepairSubmission(
   id: string,
   user: PublicUser,
@@ -1709,7 +1709,7 @@ export async function inspectRepairSubmission(
       title:
         payload.decision === "approved"
           ? `${updated.code} verified resolved`
-          : `${updated.code} verification rejected â€” Reopened`,
+          : `${updated.code} verification rejected — Reopened`,
       message: `${user.name} ${
         payload.decision === "approved" ? "certified the completed repair" : "rejected the repair submission"
       }: ${notes}`,
@@ -1876,7 +1876,7 @@ export async function reviewRecurrenceRequest(
       user,
       approved ? "issue_reopened" : "status_changed",
       approved
-        ? `Substantiated recurrence request approved â€” issue reopened: ${notes}`
+        ? `Substantiated recurrence request approved — issue reopened: ${notes}`
         : `Recurrence request declined after inspection: ${notes}`,
       approved
         ? {
@@ -2061,7 +2061,7 @@ function locationWords(text: string): Set<string> {
  *
  * Position, strongest first: the pinned map point; else the position of a
  * recognised street or corridor (the same matching used when filing); else no
- * position â€” then only same-sector issues sharing street-name words are
+ * position — then only same-sector issues sharing street-name words are
  * offered, labelled as a weaker "similar location" match.
  */
 export async function findPossibleDuplicates(input: {

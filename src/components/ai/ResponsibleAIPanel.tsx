@@ -42,6 +42,9 @@ const ROUTE_LABELS: Record<AiCallRecord["route"], string> = {
   "/api/issues": "Report translation",
   "/api/triage-photo": "Photo pre-assessment",
   "/api/compare": "Project comparison",
+  "/api/work/brief": "Official's daily summary",
+  "/api/work/draft": "Official's draft (reply or report)",
+  "/api/verify/draft": "Verifier's draft (site brief or inspection note)",
 };
 
 const SEVERITY_TONES: Record<AnomalyFinding["severity"], Tone> = {

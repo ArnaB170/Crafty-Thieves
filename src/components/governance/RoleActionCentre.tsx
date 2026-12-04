@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { getDepartment, getDepartmentForIssue } from "@/lib/departments";
+import { ROLE_COPY, roleHome } from "@/lib/role-home";
 import { deriveIssueSla } from "@/lib/sla";
 import {
   ISSUE_STATUS_LABELS,
@@ -137,7 +138,7 @@ export default function RoleActionCentre({
         label: "My Reports",
         count: myReports.length,
         sub: "Filed under your name",
-        href: "/profile",
+        href: "/my",
         icon: FileCheck2,
         highlight: "info",
       },
@@ -145,7 +146,7 @@ export default function RoleActionCentre({
         label: "Confirmed Issues",
         count: myVotes.length,
         sub: "Active votes cast",
-        href: "/profile",
+        href: "/my",
         icon: CheckCircle2,
         highlight: "ok",
       },
@@ -328,8 +329,15 @@ export default function RoleActionCentre({
         description={subtitle}
         icon={<UserAvatar initials={user.initials} color={user.avatarColor} size="sm" />}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <RolePill role={user.role} />
+            <Link
+              href={roleHome(user.role)}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#007AFF] px-4 text-[13.5px] font-semibold text-white shadow-xs hover:bg-[#0066D6]"
+            >
+              {ROLE_COPY[user.role].homeLabel}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
             <Link
               href="/profile"
               className="text-[12.5px] font-semibold text-[#007AFF] hover:underline"

@@ -130,6 +130,14 @@ export interface PublicUser {
   role: UserRole;
   sectorId: string;
   departmentId?: string;
+  /** Verifiers: the NGO / organisation they work for. */
+  organization?: string;
+  /** Verifiers: the organisation's registration number (not checked in the demo). */
+  registrationNo?: string;
+  /** Officials: job title, e.g. "Executive Engineer". */
+  designation?: string;
+  /** Verifiers: sectors this verifier is assigned to inspect. Defaults to the home sector. */
+  assignedSectorIds?: string[];
   initials: string;
   avatarColor: string;
   joinedAt: string;
@@ -578,7 +586,10 @@ export type AiRoute =
   | "/api/ingest-document"
   | "/api/issues"
   | "/api/triage-photo"
-  | "/api/compare";
+  | "/api/compare"
+  | "/api/work/brief"
+  | "/api/work/draft"
+  | "/api/verify/draft";
 
 export type AiOutcome =
   /** The model answered and its output was used. */

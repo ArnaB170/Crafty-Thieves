@@ -18,6 +18,8 @@ import { Panel, PanelHeader } from "@/components/ui/Panel";
 import { Badge } from "@/components/ui/Badge";
 import { KeyValue, ProgressBar, SpendBar, StatCard } from "@/components/ui/Data";
 import RoleActionCentre from "@/components/governance/RoleActionCentre";
+import MyArea from "@/components/overview/MyArea";
+import { parseLang } from "@/lib/citizen-copy";
 import {
   CategoryPerformanceChart,
   IssueTrendChart,
@@ -139,6 +141,13 @@ export default async function OverviewPage({
 
   const hasFilters = period !== "all" || Boolean(sectorId) || Boolean(category);
 
+  // "My area": a chosen neighbourhood, or the signed-in citizen's own by default.
+  const areaParam = asString(params.area);
+  const lang = parseLang(params.lang);
+  const langParam = lang === "bn" ? "bn" : undefined;
+  // Every dashboard link keeps the chosen neighbourhood and language.
+  const withArea = (next: SearchParams) => buildHref({ ...next, area: areaParam, lang: langParam });
+
   const allIssues = await listIssues();
   const allEvidence = await listAllEvidence();
   const currentUser = await getCurrentUser();
@@ -146,6 +155,11 @@ export default async function OverviewPage({
     ? await getUserWatchlist(currentUser.id)
     : { issues: [], sectors: [], projects: [] };
   const demoEnabled = isDemoModeEnabled();
+  const areaId = SECTORS.some((item) => item.id === areaParam)
+    ? areaParam
+    : currentUser?.role === "citizen"
+      ? currentUser.sectorId
+      : undefined;
 
   // Story data for the intro. Deliberately NOT affected by the dashboard filters,
   // so a first-time visitor always sees the same clear story.
@@ -224,7 +238,33 @@ export default async function OverviewPage({
       {/* 4 · How CityTrace works */}
       <HowItWorks />
 
-      {/* 5 · Try it as a citizen, verifier or official */}
+      {/* 5 · What is happening on my street? (no sign-in needed) */}
+      <MyArea
+        issues={allIssues}
+        areaId={areaId}
+        isHome={Boolean(areaId) && areaId === currentUser?.sectorId && currentUser?.role === "citizen" && !areaParam}
+        lang={lang}
+        hrefFor={(id) =>
+          buildHref({
+            period: period === "all" ? undefined : period,
+            sector: sectorParam,
+            category: categoryParam,
+            area: id,
+            lang: langParam,
+          })
+        }
+        langHrefFor={(code) =>
+          buildHref({
+            period: period === "all" ? undefined : period,
+            sector: sectorParam,
+            category: categoryParam,
+            area: areaParam,
+            lang: code === "bn" ? "bn" : undefined,
+          })
+        }
+      />
+
+      {/* 6 · Try it as a citizen, verifier or official */}
       <RoleActionCentre
         user={currentUser}
         issues={allIssues}
@@ -233,7 +273,7 @@ export default async function OverviewPage({
         demoEnabled={demoEnabled}
       />
 
-      {/* 6 · The live dashboard */}
+      {/* 7 · The live dashboard */}
       <div id="dashboard" className="flex scroll-mt-6 flex-col gap-6">
         <PageHeader
           eyebrow="Transparency Dashboard"
@@ -265,7 +305,7 @@ export default async function OverviewPage({
               icon={<Filter className="h-4 w-4" />}
             />
             {hasFilters ? (
-              <Link href="/" className="text-[12.5px] font-medium text-[#007AFF] hover:underline">
+              <Link href={withArea({})} className="text-[12.5px] font-medium text-[#007AFF] hover:underline">
                 Reset filters
               </Link>
             ) : null}
@@ -277,7 +317,7 @@ export default async function OverviewPage({
               {PERIOD_OPTIONS.map((option) => (
                 <Chip
                   key={option.key}
-                  href={buildHref({
+                  href={withArea({
                     period: option.key === "all" ? undefined : option.key,
                     sector: sectorParam,
                     category: categoryParam,
@@ -292,7 +332,7 @@ export default async function OverviewPage({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-20 shrink-0 text-[12px] font-medium text-[#6E6E73]">Sector</span>
               <Chip
-                href={buildHref({
+                href={withArea({
                   period: period === "all" ? undefined : period,
                   category: categoryParam,
                 })}
@@ -303,7 +343,7 @@ export default async function OverviewPage({
               {SECTORS.map((item) => (
                 <Chip
                   key={item.id}
-                  href={buildHref({
+                  href={withArea({
                     period: period === "all" ? undefined : period,
                     sector: item.id,
                     category: categoryParam,
@@ -318,7 +358,7 @@ export default async function OverviewPage({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="w-20 shrink-0 text-[12px] font-medium text-[#6E6E73]">Category</span>
               <Chip
-                href={buildHref({
+                href={withArea({
                   period: period === "all" ? undefined : period,
                   sector: sectorParam,
                 })}
@@ -329,7 +369,7 @@ export default async function OverviewPage({
               {ISSUE_CATEGORIES.map((value) => (
                 <Chip
                   key={value}
-                  href={buildHref({
+                  href={withArea({
                     period: period === "all" ? undefined : period,
                     sector: sectorParam,
                     category: value,
@@ -624,7 +664,7 @@ export default async function OverviewPage({
                   <tr key={row.sector.id} className="transition-colors hover:bg-[#F9FAFB]">
                     <th scope="row" className="px-4 py-3 font-normal">
                       <Link
-                        href={buildHref({ sector: row.sector.id })}
+                        href={withArea({ sector: row.sector.id })}
                         className="group inline-flex items-center gap-2"
                       >
                         <span className="text-[12px] font-semibold text-[#0055CC] tabular-nums">

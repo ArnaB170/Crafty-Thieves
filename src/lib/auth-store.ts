@@ -123,6 +123,9 @@ const SEEDED_STORED_USERS: StoredUser[] = [
     email: "nusrat@citytrace.demo",
     role: "verifier",
     sectorId: "S06",
+    organization: "Dhaka Civic Watch (Simulated NGO)",
+    registrationNo: "NGOAB-DEMO-0142",
+    assignedSectorIds: ["S06", "S04", "S02"],
     initials: "NJ",
     avatarColor: "#AF52DE",
     joinedAt: "2023-01-22",
@@ -135,6 +138,7 @@ const SEEDED_STORED_USERS: StoredUser[] = [
     role: "official",
     sectorId: "S07",
     departmentId: "DEPT-ROADS",
+    designation: "Executive Engineer, Roads",
     initials: "MH",
     avatarColor: "#FF9500",
     joinedAt: "2022-11-05",
@@ -147,6 +151,7 @@ const SEEDED_STORED_USERS: StoredUser[] = [
     role: "official",
     sectorId: "S02",
     departmentId: "DEPT-DRAINAGE",
+    designation: "Executive Engineer, Drainage",
     initials: "RI",
     avatarColor: "#E67E22",
     joinedAt: "2023-01-12",
@@ -166,6 +171,12 @@ export function toPublicUser(user: StoredUser): PublicUser {
     role: user.role,
     sectorId: user.sectorId,
     ...(user.departmentId ? { departmentId: user.departmentId } : {}),
+    ...(user.organization ? { organization: user.organization } : {}),
+    ...(user.registrationNo ? { registrationNo: user.registrationNo } : {}),
+    ...(user.designation ? { designation: user.designation } : {}),
+    ...(user.assignedSectorIds && user.assignedSectorIds.length > 0
+      ? { assignedSectorIds: user.assignedSectorIds }
+      : {}),
     initials: user.initials,
     avatarColor: user.avatarColor,
     joinedAt: user.joinedAt,
@@ -305,6 +316,10 @@ export function findUserById(id: string): PublicUser | null {
   return found ? toPublicUser(found) : null;
 }
 
+function cleanText(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+}
+
 export function registerUser(input: {
   name: string;
   email: string;
@@ -312,6 +327,9 @@ export function registerUser(input: {
   role: UserRole;
   sectorId: string;
   departmentId?: string;
+  organization?: string;
+  registrationNo?: string;
+  designation?: string;
 }):
   | { ok: true; user: PublicUser; storedUser: StoredUser }
   | { ok: false; error: string; field?: string; status: number } {
@@ -365,6 +383,28 @@ export function registerUser(input: {
     };
   }
 
+  // Demo accreditation: we ask for the details a real accreditation would need,
+  // but do not check them. See "Accreditation simulated" in the sign-up form.
+  const organization = cleanText(input.organization, 80);
+  const registrationNo = cleanText(input.registrationNo, 40);
+  const designation = cleanText(input.designation, 60);
+  if (role === "verifier" && organization.length < 2) {
+    return {
+      ok: false,
+      field: "organization",
+      error: "Tell us which organisation you work for.",
+      status: 422,
+    };
+  }
+  if (role === "official" && designation.length < 2) {
+    return {
+      ok: false,
+      field: "designation",
+      error: "Tell us your job title, for example Executive Engineer.",
+      status: 422,
+    };
+  }
+
   const usedIds = new Set(store.users.map((u) => u.id));
   let idx = store.users.length + 1;
   while (usedIds.has(`USR-${String(idx).padStart(3, "0")}`)) {
@@ -379,6 +419,14 @@ export function registerUser(input: {
     role,
     sectorId,
     ...(departmentId ? { departmentId } : {}),
+    ...(role === "verifier"
+      ? {
+          organization,
+          ...(registrationNo ? { registrationNo } : {}),
+          assignedSectorIds: [sectorId],
+        }
+      : {}),
+    ...(role === "official" ? { designation } : {}),
     initials: computeInitials(name),
     avatarColor: pickAvatarColor(email),
     joinedAt: DEMO_NOW,

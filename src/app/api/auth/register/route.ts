@@ -24,6 +24,9 @@ interface RegisterBody {
   role?: unknown;
   sectorId?: unknown;
   departmentId?: unknown;
+  organization?: unknown;
+  registrationNo?: unknown;
+  designation?: unknown;
 }
 
 export async function POST(request: Request) {
@@ -51,7 +54,17 @@ export async function POST(request: Request) {
   const departmentId =
     typeof body.departmentId === "string" ? body.departmentId : undefined;
 
-  const result = registerUser({ name, email, password, role, sectorId, departmentId });
+  const result = registerUser({
+    name,
+    email,
+    password,
+    role,
+    sectorId,
+    departmentId,
+    organization: typeof body.organization === "string" ? body.organization : undefined,
+    registrationNo: typeof body.registrationNo === "string" ? body.registrationNo : undefined,
+    designation: typeof body.designation === "string" ? body.designation : undefined,
+  });
   if (!result.ok) {
     return NextResponse.json(
       {

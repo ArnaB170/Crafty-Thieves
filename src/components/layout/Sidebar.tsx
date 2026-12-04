@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogIn, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { NAV_ITEMS } from "@/lib/navigation";
+import { getNavItems } from "@/lib/navigation";
 import { DemoBadge } from "@/components/ui/Badge";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import SidebarRoleSwitcher from "@/components/layout/SidebarRoleSwitcher";
@@ -163,7 +163,7 @@ export default function Sidebar({
       {/* Navigation */}
       <nav aria-label="Primary" className="ct-scroll relative z-10 flex-1 overflow-x-hidden overflow-y-auto px-3 py-2">
         <ul className="space-y-1">
-          {NAV_ITEMS.map((item) => {
+          {getNavItems(currentUser?.role).map((item) => {
             const active =
               item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
             const Icon = item.icon;

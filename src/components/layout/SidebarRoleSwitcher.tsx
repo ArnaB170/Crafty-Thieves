@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { roleHome } from "@/lib/role-home";
 import { USER_ROLE_LABELS, type PublicUser, type UserRole } from "@/types/citytrace";
 
 const ROLE_ORDER: { role: UserRole; short: string }[] = [
@@ -51,7 +52,8 @@ export default function SidebarRoleSwitcher({
         body: JSON.stringify({ userId: target.id }),
       });
       if (!response.ok) throw new Error(String(response.status));
-      window.location.reload();
+      // Land on the new role's own home so the change is obvious.
+      window.location.assign(roleHome(role));
     } catch {
       setError("Couldn't switch role — try again.");
       setSwitchingRole(null);

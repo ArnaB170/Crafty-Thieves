@@ -8,6 +8,7 @@ import {
   Building2,
   Eye,
   EyeOff,
+  Info,
   Loader2,
   ShieldCheck,
   Sparkles,
@@ -17,6 +18,7 @@ import {
 import { SECTORS } from "@/data";
 import { safeNextPath } from "@/lib/auth-helpers";
 import { DEPARTMENTS } from "@/lib/departments";
+import { ROLE_COPY, roleHome } from "@/lib/role-home";
 import type { PublicUser, UserRole } from "@/types/citytrace";
 import { RolePill, UserAvatar } from "@/components/ui/UserAvatar";
 import SignOutButton from "./SignOutButton";
@@ -29,20 +31,20 @@ const ROLE_OPTIONS: {
 }[] = [
   {
     value: "citizen",
-    title: "Citizen",
-    subtitle: "File reports & verify local issues",
+    title: ROLE_COPY.citizen.title,
+    subtitle: ROLE_COPY.citizen.oneLine,
     icon: Users,
   },
   {
     value: "verifier",
-    title: "Civic Verifier",
-    subtitle: "Inspect evidence & confirm repairs",
+    title: ROLE_COPY.verifier.title,
+    subtitle: ROLE_COPY.verifier.oneLine,
     icon: ShieldCheck,
   },
   {
     value: "official",
-    title: "Municipal Official",
-    subtitle: "Respond & update work status",
+    title: ROLE_COPY.official.title,
+    subtitle: ROLE_COPY.official.oneLine,
     icon: Building2,
   },
 ];
@@ -113,7 +115,9 @@ export default function AuthForm({
   initialNext?: string;
   currentUser: PublicUser | null;
 }) {
-  const nextHref = safeNextPath(initialNext, mode === "register" ? "/profile" : "/");
+  // With no explicit "next" page, every role lands on its own home.
+  const destinationFor = (user: PublicUser) =>
+    initialNext ? safeNextPath(initialNext) : roleHome(user.role);
   const nextQuery = initialNext ? `?next=${encodeURIComponent(safeNextPath(initialNext))}` : "";
 
   const [name, setName] = useState("");
@@ -123,6 +127,9 @@ export default function AuthForm({
   const [role, setRole] = useState<UserRole>("citizen");
   const [sectorId, setSectorId] = useState(SECTORS[0].id);
   const [departmentId, setDepartmentId] = useState(DEPARTMENTS[0].id);
+  const [organization, setOrganization] = useState("");
+  const [registrationNo, setRegistrationNo] = useState("");
+  const [designation, setDesignation] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [demoBusyEmail, setDemoBusyEmail] = useState<string | null>(null);
@@ -158,11 +165,11 @@ export default function AuthForm({
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
           <Link
-            href="/profile"
+            href={roleHome(currentUser.role)}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#007AFF] px-5 py-2.5 text-[13.5px] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(0,122,255,0.5)] transition-all hover:bg-[#0066D6] active:scale-[0.98]"
           >
             <UserCheck className="h-4 w-4" />
-            Open My Profile
+            Go to {ROLE_COPY[currentUser.role].homeLabel}
           </Link>
           <Link
             href="/"
@@ -196,7 +203,8 @@ export default function AuthForm({
               password,
               role,
               sectorId,
-              ...(role === "official" ? { departmentId } : {}),
+              ...(role === "official" ? { departmentId, designation } : {}),
+              ...(role === "verifier" ? { organization, registrationNo } : {}),
             };
 
       const response = await fetch(endpoint, {
@@ -217,7 +225,7 @@ export default function AuthForm({
         return;
       }
 
-      window.location.assign(nextHref);
+      window.location.assign(destinationFor(payload.user));
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : "Network error.");
     } finally {
@@ -240,7 +248,7 @@ export default function AuthForm({
         setFormError(payload.error ?? "Demo sign-in failed.");
         return;
       }
-      window.location.assign(safeNextPath(initialNext, "/"));
+      window.location.assign(destinationFor(payload.user));
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : "Network error.");
     } finally {
@@ -278,14 +286,22 @@ export default function AuthForm({
 
       <div className="mt-5">
         <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-[#1D1D1F]">
-          {mode === "login" ? "Welcome back" : "Join the Civic Register"}
+          {mode === "login" ? "Welcome back" : "Join CityTrace"}
         </h1>
         <p className="mt-1 text-[13.5px] leading-relaxed text-[#6E6E73]">
           {mode === "login"
-            ? "Sign in so your complaints, site confirmations, and timeline updates show under your name."
-            : "Create a public civic identity so every complaint, confirmation vote, and audit entry stays transparent."}
+            ? "Sign in to report problems, follow places, or do your work."
+            : "You only need an account to report a problem or to do official work. Just looking around? You don't need one."}
         </p>
       </div>
+
+      <Link
+        href="/"
+        className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#007AFF] hover:underline"
+      >
+        Just looking around? Browse without signing in
+        <ArrowRight className="h-3.5 w-3.5" />
+      </Link>
 
       <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
         {mode === "register" ? (
@@ -379,7 +395,7 @@ export default function AuthForm({
         {mode === "register" ? (
           <>
             <div className="flex flex-col gap-1.5">
-              <span className="text-[12.5px] font-medium text-[#1D1D1F]">Civic role</span>
+              <span className="text-[12.5px] font-medium text-[#1D1D1F]">Who are you?</span>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {ROLE_OPTIONS.map((option) => {
                   const Icon = option.icon;
@@ -429,10 +445,87 @@ export default function AuthForm({
               </select>
             </div>
 
+            <ul className="flex flex-wrap gap-1.5 text-[11.5px] text-[#48484A]">
+              {ROLE_COPY[role].canDo.map((item) => (
+                <li key={item} className="rounded-full bg-[#007AFF]/[0.08] px-2.5 py-1">
+                  {item}
+                </li>
+              ))}
+            </ul>
+
+            {role === "verifier" ? (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="auth-org" className="text-[12.5px] font-medium text-[#1D1D1F]">
+                    Your organisation *
+                  </label>
+                  <input
+                    id="auth-org"
+                    type="text"
+                    required
+                    maxLength={80}
+                    value={organization}
+                    onChange={(event) => setOrganization(event.target.value)}
+                    placeholder="e.g. Dhaka Civic Watch"
+                    className={inputClasses}
+                  />
+                  {fieldErrors.organization ? (
+                    <span className="text-[12px] text-[#C9241B]">{fieldErrors.organization}</span>
+                  ) : null}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="auth-reg" className="text-[12.5px] font-medium text-[#1D1D1F]">
+                    Registration number <span className="font-normal text-[#6E6E73]">(optional)</span>
+                  </label>
+                  <input
+                    id="auth-reg"
+                    type="text"
+                    maxLength={40}
+                    value={registrationNo}
+                    onChange={(event) => setRegistrationNo(event.target.value)}
+                    placeholder="Your organisation's registration number"
+                    className={inputClasses}
+                  />
+                </div>
+              </>
+            ) : null}
+
+            {role === "official" ? (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="auth-title" className="text-[12.5px] font-medium text-[#1D1D1F]">
+                  Your job title *
+                </label>
+                <input
+                  id="auth-title"
+                  type="text"
+                  required
+                  maxLength={60}
+                  value={designation}
+                  onChange={(event) => setDesignation(event.target.value)}
+                  placeholder="e.g. Executive Engineer"
+                  className={inputClasses}
+                />
+                {fieldErrors.designation ? (
+                  <span className="text-[12px] text-[#C9241B]">{fieldErrors.designation}</span>
+                ) : null}
+              </div>
+            ) : null}
+
+            {role !== "citizen" ? (
+              <p className="flex items-start gap-2 rounded-[14px] border border-[#FF9500]/25 bg-[#FF9500]/[0.08] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[#7A4300]">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <strong className="font-semibold">Demo note:</strong> in this demo we do not
+                  check these details. In the real service, verifiers and officials would be
+                  approved before they get access.
+                </span>
+              </p>
+            ) : null}
+
             {role === "official" ? (
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="auth-dept" className="text-[12.5px] font-medium text-[#1D1D1F]">
-                  Authorized department
+                  Your department
                 </label>
                 <select
                   id="auth-dept"
